@@ -183,7 +183,7 @@ jobs:
       # R8 map for this build. Needed to read stack traces in users' freeze/crash logs
       # (retrace --partition-map mapping.prt stack.txt).
       - name: Keep R8 mapping
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: r8-mapping-${{ steps.meta.outputs.tag }}
           path: app/build/outputs/mapping/release/
