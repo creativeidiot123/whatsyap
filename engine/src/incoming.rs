@@ -56,6 +56,13 @@ pub(super) fn trim_bounded(raw: &str, max_bytes: usize) -> &str {
     trimmed[..end].trim_end()
 }
 
+/// Kotlin refuses a whole batch over one blank address or ID, and a refused batch comes back
+/// forever. Senders choose some of these values, so this covers all that `isBlank` does there.
+pub(super) fn blank(text: &str) -> bool {
+    text.chars()
+        .all(|c| c.is_whitespace() || c.is_control() || c == '\u{180e}')
+}
+
 pub(super) fn clean_push_name(raw: &str) -> &str {
     let name = trim_bounded(raw, 256);
     if name == "-" { "" } else { name }
@@ -63,7 +70,8 @@ pub(super) fn clean_push_name(raw: &str) -> &str {
 
 pub(super) fn opposite_jid(jid: &Jid, raw: Option<&str>) -> Option<String> {
     let parsed: Jid = raw?.trim().parse().ok()?;
-    let valid = (jid.is_pn() && parsed.is_lid()) || (jid.is_lid() && parsed.is_pn());
+    let valid = ((jid.is_pn() && parsed.is_lid()) || (jid.is_lid() && parsed.is_pn()))
+        && parsed.user_base().bytes().all(|b| b.is_ascii_digit());
     valid.then(|| parsed.to_non_ad_string())
 }
 
@@ -118,7 +126,7 @@ impl Batch {
                     .unwrap_or_default();
                 let emoji = r.text.as_deref().unwrap_or_default();
                 let ts = r.sender_timestamp_ms.filter(|&t| t > 0).unwrap_or(time);
-                if !target_id.is_empty() && emoji.len() <= 64 && !emoji.contains('\n') && ts > 0 {
+                if emoji.len() <= 64 && !emoji.contains('\n') && ts > 0 {
                     let reactor = if source.is_from_me {
                         String::new()
                     } else {
@@ -144,7 +152,7 @@ impl Batch {
                     .and_then(|k| k.id.as_deref())
                     .unwrap_or_default();
                 let ts = p.sender_timestamp_ms.filter(|&t| t > 0).unwrap_or(time);
-                if !target_id.is_empty() && ts > 0 {
+                if ts > 0 {
                     match p.r#type {
                         Some(PinType::PinForAll) => {
                             let dur_secs = msg
@@ -175,7 +183,7 @@ impl Batch {
             .as_option()
             .filter(|p| p.r#type == Some(Type::EPHEMERAL_SETTING) && !status)
         {
-            let seconds = p.ephemeral_expiration.unwrap_or_default().to_string();
+            let seconds = records::timer(p.ephemeral_expiration.unwrap_or_default());
             return self.meta(chat, alias, records::TIMER, time, &seconds);
         }
         let revoked = base
@@ -204,9 +212,11 @@ impl Batch {
             .and_then(|p| {
                 Some((
                     p.key.as_option()?.id.as_deref()?,
+                    // Empty when a caption was removed. Kotlin ignores it for anything else.
                     p.edited_message
                         .as_option()
-                        .and_then(|m| m.text_content().or_else(|| m.get_caption()))?,
+                        .map(|m| m.text_content().or_else(|| m.get_caption()))?
+                        .unwrap_or_default(),
                 ))
             });
         let plain = base
@@ -235,13 +245,16 @@ impl Batch {
         } else {
             return Ok(());
         };
-        if id.is_empty() || time <= 0 || self.count >= MAX_RECORDS {
+        if blank(&id) {
+            return Ok(());
+        }
+        if time <= 0 || self.count >= MAX_RECORDS {
             return Err("invalid inbound record".into());
         }
         let quoted = base
             .context_info()
             .and_then(|ctx| ctx.stanza_id.as_deref())
-            .filter(|s| !s.is_empty() && kind <= 1);
+            .filter(|s| !blank(s) && kind <= 1);
         let media = if kind <= 1 {
             crate::media::attachment(base)
         } else {
@@ -323,7 +336,7 @@ impl Batch {
         starred: bool,
         at: i64,
     ) -> HookResult {
-        if !(chat.is_group() || chat.is_pn() || chat.is_lid()) || id.is_empty() {
+        if !(chat.is_group() || chat.is_pn() || chat.is_lid()) || blank(id) {
             return Ok(());
         }
         if self.count >= MAX_RECORDS {
@@ -343,7 +356,7 @@ impl Batch {
 
     pub(super) fn reaction(&mut self, frame: ReactionFrame<'_>) -> HookResult {
         if !(frame.chat.is_group() || frame.chat.is_pn() || frame.chat.is_lid())
-            || frame.target_id.is_empty()
+            || blank(frame.target_id)
             || frame.emoji.len() > 64
             || frame.emoji.contains('\n')
             || frame.at <= 0
@@ -375,7 +388,7 @@ impl Batch {
         at: i64,
         until: i64,
     ) -> HookResult {
-        if !(chat.is_group() || chat.is_pn() || chat.is_lid()) || target_id.is_empty() || at <= 0 {
+        if !(chat.is_group() || chat.is_pn() || chat.is_lid()) || blank(target_id) || at <= 0 {
             return Ok(());
         }
         if self.count >= MAX_RECORDS {
@@ -500,7 +513,7 @@ impl Incoming {
         for chunk in ids.chunks(MAX_RECORDS as usize) {
             let mut batch = Batch::default();
             for id in chunk {
-                if id.is_empty() {
+                if blank(id) {
                     continue;
                 }
                 batch.bytes.push(kind);

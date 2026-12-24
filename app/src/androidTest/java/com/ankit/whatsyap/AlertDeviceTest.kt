@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.activity.compose.setContent
 import androidx.room.Room
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.Dispatchers
@@ -49,8 +50,23 @@ class AlertDeviceTest {
         withTimeout(5_000) { while (!check()) delay(50) }
     } catch (_: kotlinx.coroutines.TimeoutCancellationException) { fail("Timed out: $what") }
 
+    private fun named() = androidx.core.content.pm.ShortcutManagerCompat.getDynamicShortcuts(app)
+        .any { it.id.startsWith("3:") && it.shortLabel == "Garden" }
+
     private fun lines() = shown()?.let { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(it) }
         ?.messages?.map { it.text.toString() }
+
+    @Test fun aTappedAlertForAMissingChatIsForgotten() = runBlocking {
+        val consumed = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val activity = run.startActivitySync(android.content.Intent(app, MainActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        try {
+            run.runOnMainSync {
+                activity.setContent { WhatsYapApp(alert = key.alertToken(), consumed = { consumed.complete(Unit) }) }
+            }
+            withTimeout(15_000) { consumed.await() }
+        } finally { run.runOnMainSync(activity::finish) }
+    }
 
     @Test fun alertFollowsTheChatAndHidesWordsWhenAsked() = runBlocking {
         val alerts = MessageAlerts(app, account, 3)
@@ -67,6 +83,7 @@ class AlertDeviceTest {
             val alert = shown()!!
             assertEquals(2, alert.actions.size)
             assertEquals(Notification.VISIBILITY_PRIVATE, alert.visibility)
+            assertTrue("no shortcut", named())
             assertFalse(alert.publicVersion.extras.toString().contains("second"))
 
             take(ChatEvent.Edit(chat, null, "b", "changed", "42@lid", now + 5))
@@ -77,11 +94,19 @@ class AlertDeviceTest {
             until("read elsewhere") { shown() == null }
 
             prefs.setAlertText(false)
+            MessageAlerts.forget(app)
+            assertFalse("chat name left in the launcher", named())
             take(message("c", "private words", now + 10))
             until("a generic alert") { shown() != null }
             assertFalse(shown()!!.extras.toString().contains("private words"))
             take(ChatEvent.Update(chat, null, 64, now + 20, "true"))
             until("locked chat") { shown() == null }
+
+            prefs.setAlertText(true)
+            take(ChatEvent.Update(chat, null, 64, now + 30, "false"), message("d", "open again", now + 40))
+            until("named again") { shown() != null && named() }
+            take(ChatEvent.Update(chat, null, 64, now + 50, "true"))
+            until("name of a locked chat gone") { !named() }
         } finally {
             alerts.close()
             worker.join()

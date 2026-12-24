@@ -77,7 +77,8 @@ fun WhatsYapApp(model: InboxModel = viewModel(), alert: String? = null, consumed
     var storage by rememberSaveable { mutableStateOf(false) }
     var picker by rememberSaveable { mutableStateOf(false) }
     var viewing by rememberSaveable(stateSaver = threadSaver) { mutableStateOf<ThreadKey?>(null) }
-    LaunchedEffect(alert, accounts) {
+    val opening = links.any { it.phase == LinkPhase.Opening } || accounts.any { it.loading }
+    LaunchedEffect(alert, accounts, opening) {
         val token = alert ?: return@LaunchedEffect
         val target = inbox(accounts, null).firstOrNull { it.account.live && it.key.alertToken() == token }
         if (target != null) {
@@ -87,8 +88,9 @@ fun WhatsYapApp(model: InboxModel = viewModel(), alert: String? = null, consumed
             viewing = null
             selected = target.account.id
             active = target.key
-            consumed()
         }
+        // A chat that is gone or locked by now must not pop up later on its own.
+        if (target != null || !opening) consumed()
     }
     val updates = remember(accounts) { statusThreads(accounts) }
     val story = updates.find { it.key == viewing }

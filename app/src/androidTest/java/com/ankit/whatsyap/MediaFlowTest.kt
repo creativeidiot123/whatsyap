@@ -143,7 +143,7 @@ class MediaFlowTest {
                     progress(requireNotNull(message.media).size / 2)
                     try { awaitCancellation() } finally { cancelled.complete(Unit) }
                 }
-                val outgoing = requireNotNull(store.nextPending().first())
+                val outgoing = requireNotNull(store.nextPending(media = true).first())
                 files.file(outgoing).copyTo(File(path), overwrite = true)
                 return true
             }
@@ -165,7 +165,7 @@ class MediaFlowTest {
             click("Record fixture")
             click(app.getString(R.string.media_stop))
             click(app.getString(R.string.send_as, account.label))
-            val outgoing = withTimeout(10_000) { store.nextPending().filterNotNull().first() }
+            val outgoing = withTimeout(10_000) { store.nextPending(media = true).filterNotNull().first() }
             assertEquals(listOf(true, false), recording)
             val note = requireNotNull(outgoing.media)
             assertEquals(MediaKind.Voice, note.kind)

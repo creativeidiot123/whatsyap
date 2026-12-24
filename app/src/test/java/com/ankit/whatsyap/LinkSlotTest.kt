@@ -306,6 +306,56 @@ class LinkSlotTest {
         }
     }
 
+    @Test fun aSendRefusedByADroppedConnectionGoesOutOnTheSecondTry() = runBlocking {
+        withTimeout(10000) {
+            val base = Fake(0)
+            val web = object : WebConnection by base {
+                override suspend fun submit(key: ThreadKey, id: String): Submission {
+                    base.result = if (base.sends == 0) Submission.Rejected else Submission.Submitted
+                    return base.submit(key, id)
+                }
+            }
+            web.store.insertChat(Chat(chat, "Group", groupChat = true))
+            base.callbacks.update(3, 0, "")
+            web.store.append(Message(chat, "out", 1, "hello", "You", Delivery.Pending))
+            val lanes = launch { web.deliverMessages() }
+            withTimeout(8000) { while (base.sends < 2) delay(20) }
+            lanes.cancelAndJoin()
+            assertEquals(Delivery.Unconfirmed, web.store.message(chat, "out")?.delivery)
+        }
+    }
+
+    @Test fun aNetworkThatComesBackWakesTheConnection() = runBlocking {
+        val manager = app.getSystemService(android.net.ConnectivityManager::class.java)
+        val shadow = org.robolectric.Shadows.shadowOf(manager)
+        shadow.setDefaultNetworkActive(false)
+        shadow.setActiveNetworkInfo(null) // Started in airplane mode.
+        val web = Fake(0)
+        val writer = AccountWriter(Account(web.accountId, "A"), web.store, SystemClock, web)
+        val parent = Job(coroutineContext.job)
+        val host = WebHost(app, CoroutineScope(coroutineContext + parent))
+        val observer = launch { host.observe(web, writer) }
+        host.watch(flowOf(listOf(AccountState(writer.account, false, emptyList()))), flowOf(false))
+        withTimeout(5000) { while (shadow.networkCallbacks.isEmpty()) delay(10) }
+        val callback = shadow.networkCallbacks.single()
+        suspend fun appears(id: Int) {
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(30))
+            callback.onAvailable(org.robolectric.shadows.ShadowNetwork.newInstance(id))
+            delay(100)
+        }
+        // Not linked yet: a new network must not disturb pairing.
+        appears(1)
+        assertTrue(web.presence.isEmpty())
+        web.callbacks.update(1, 0, "a".repeat(64))
+        appears(2)
+        web.callbacks.update(4, 0, "")
+        appears(3)
+        appears(3) // The same network again says nothing new.
+        observer.cancelAndJoin()
+        parent.cancelAndJoin()
+        assertEquals(listOf(2, 2), web.presence)
+    }
+
     @Test fun aSlowUploadDoesNotHoldUpText() = runBlocking {
         withTimeout(10000) {
             val base = Fake(0)
@@ -516,7 +566,7 @@ class LinkSlotTest {
             a.result = Submission.Rejected
             owner.send(key, "second", null)
             a.store.history(chat, 10).first { rows -> rows.any { it.delivery == Delivery.Failed } }
-            assertEquals(2, a.sends)
+            assertEquals(3, a.sends) // Tried once more by itself before giving up.
             assertEquals(Delivery.Unconfirmed, a.store.message(chat, pending.id)?.delivery)
             assertEquals(0, b.sends)
             first.stop(true)

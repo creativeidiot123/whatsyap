@@ -21,5 +21,7 @@ Big endian. A `u32` version and a `u32` count, then for each record: kind `u8`, 
 
 - Every entry point runs inside `guard`, takes a slot and a handle, and returns a failure for a stale handle.
 - A batch is acknowledged only after Kotlin has committed it.
+- Kotlin refuses a batch with a blank ID or an impossible timer. Drop or clamp such values here (`blank`, `records::timer`), because senders choose them.
+- One history message that can't be encoded becomes a notice. It never fails the chunk.
 - A live delete or edit always names its sender. Only a delete read from history leaves it empty.
 - Nothing from a message, number, key or code goes to a log or an error string.

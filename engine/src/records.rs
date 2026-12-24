@@ -28,6 +28,13 @@ const FORWARD_SHIFT: u8 = 3;
 /// timer, so it is neither kept forever nor able to block the whole batch.
 pub(super) const FALLBACK_TIMER: u32 = 604_800;
 
+/// Ten years. The number comes from the sender, and Kotlin does arithmetic with it.
+const MAX_TIMER: u32 = 315_360_000;
+
+pub(super) fn timer(seconds: u32) -> String {
+    seconds.min(MAX_TIMER).to_string()
+}
+
 fn bit(on: bool, flag: u8) -> u8 {
     if on { flag } else { 0 }
 }
@@ -213,9 +220,7 @@ fn group_notice(update: &GroupUpdate) -> Option<String> {
         Action::NotAnnounce => Some(notice("group_all_send", &[])),
         Action::Locked { .. } => Some(notice("group_admins_edit", &[])),
         Action::Unlocked => Some(notice("group_all_edit", &[])),
-        Action::Ephemeral { expiration, .. } => {
-            Some(notice("group_timer", &[&expiration.to_string()]))
-        }
+        Action::Ephemeral { expiration, .. } => Some(notice("group_timer", &[&timer(*expiration)])),
         _ => None,
     }
 }
@@ -231,7 +236,7 @@ impl Batch {
         let source = &info.source;
         let time = info.timestamp.as_millis();
         if !(source.chat.is_group() || source.chat.is_pn() || source.chat.is_lid())
-            || info.id.is_empty()
+            || blank(&info.id)
             || time <= 0
         {
             return Ok(());
@@ -297,7 +302,7 @@ impl Incoming {
         let member = source.sender.to_non_ad_string();
         for chunk in ids.chunks(MAX_RECORDS as usize) {
             let mut batch = Batch::default();
-            for id in chunk.iter().filter(|id| !id.is_empty()) {
+            for id in chunk.iter().filter(|id| !blank(id)) {
                 batch.member_receipt(&chat, id, &member, read, at, others)?;
             }
             self.commit(batch).await?;
@@ -313,11 +318,11 @@ impl Incoming {
         }
         let mut batch = Batch::default();
         match &*update.action {
-            Action::Subject { subject, .. } if !subject.trim().is_empty() => {
+            Action::Subject { subject, .. } => {
                 batch.meta(chat, "", 9, at, subject)?;
             }
             Action::Ephemeral { expiration, .. } => {
-                batch.meta(chat, "", TIMER, at, &expiration.to_string())?;
+                batch.meta(chat, "", TIMER, at, &timer(*expiration))?;
             }
             _ => {}
         }

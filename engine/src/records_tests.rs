@@ -81,6 +81,22 @@ fn an_edited_caption_is_an_edit_too() {
 }
 
 #[test]
+fn a_removed_caption_is_an_empty_edit() {
+    for caption in [None, Some(String::new())] {
+        let mut photo = wa::ImageMessage::default();
+        photo.caption = caption;
+        let mut image = Message::default();
+        image.image_message = MessageField::some(photo);
+        let mut msg = revoke();
+        let protocol = msg.protocol_message.as_option_mut().unwrap();
+        protocol.r#type = Some(Type::MESSAGE_EDIT);
+        protocol.edited_message = MessageField::some(image);
+        let (kind, _, _, fields) = encode(&info(), &msg);
+        assert_eq!((kind, &fields[2][..], &fields[4][..]), (14, "target", ""));
+    }
+}
+
+#[test]
 fn a_missing_timer_never_blocks_the_batch_or_keeps_the_message() {
     let (kind, _, expiry, _) = encode(&info(), &wrapped(Message::text("brief")));
     assert_eq!(kind, 0);
@@ -187,4 +203,62 @@ async fn one_group_change_becomes_one_setting_and_one_line() {
     assert_eq!(&batches[0][4..8], &2u32.to_be_bytes());
     assert_eq!(batches[0][8], TIMER);
     assert!(batches[0].windows(11).any(|w| w == b"notice-n1-0"));
+}
+
+/// Kotlin refuses the whole batch for any of these, and then nothing after it arrives either.
+#[test]
+fn values_a_sender_made_up_never_block_the_batch() {
+    let keyed = |kind| {
+        let mut msg = revoke();
+        msg.protocol_message.as_option_mut().unwrap().r#type = Some(kind);
+        msg
+    };
+    for id in ["", " ", "\u{a0}", "\u{1c}\n", "\u{180e}"] {
+        let mut context = ContextInfo::default();
+        context.stanza_id = Some(id.into());
+        let mut text = wa::ExtendedTextMessage::default();
+        text.text = Some("hi".into());
+        text.context_info = MessageField::some(context);
+        let mut quoting = Message::default();
+        quoting.extended_text_message = MessageField::some(text);
+        assert_eq!(encode(&info(), &quoting).0, 0, "not a reply: {id:?}");
+
+        let mut batch = Batch::default();
+        for kind in [Type::REVOKE, Type::MESSAGE_EDIT] {
+            let mut msg = keyed(kind);
+            let protocol = msg.protocol_message.as_option_mut().unwrap();
+            protocol.key.as_option_mut().unwrap().id = Some(id.into());
+            protocol.edited_message = MessageField::some(Message::text("new"));
+            batch.push(&info(), &msg, None, "").unwrap();
+        }
+        let mut key = MessageKey::default();
+        key.id = Some(id.into());
+        let mut reaction = wa::ReactionMessage::default();
+        reaction.key = MessageField::some(key.clone());
+        reaction.text = Some("👍".into());
+        let mut msg = Message::default();
+        msg.reaction_message = MessageField::some(reaction);
+        batch.push(&info(), &msg, None, "").unwrap();
+        let mut pin = wa::PinInChatMessage::default();
+        pin.key = MessageField::some(key);
+        pin.r#type = Some(wa::pin_in_chat_message::Type::PinForAll);
+        let mut msg = Message::default();
+        msg.pin_in_chat_message = MessageField::some(pin);
+        batch.push(&info(), &msg, None, "").unwrap();
+        let mut unnamed = info();
+        unnamed.id = id.into();
+        batch
+            .push(&unnamed, &Message::text("hi"), None, "")
+            .unwrap();
+        batch.push_notice(&unnamed, "", "waiting").unwrap();
+        batch.meta(&info().source.chat, "", 9, 1, id).unwrap();
+        assert_eq!(batch.count, 0, "{id:?}");
+        assert!(batch.bytes.is_empty());
+    }
+    let mut setting = keyed(Type::EPHEMERAL_SETTING);
+    let protocol = setting.protocol_message.as_option_mut().unwrap();
+    protocol.ephemeral_expiration = Some(u32::MAX);
+    let (kind, _, _, fields) = encode(&info(), &setting);
+    assert_eq!(kind, TIMER);
+    assert!(fields[2].parse::<i32>().unwrap() > 0);
 }

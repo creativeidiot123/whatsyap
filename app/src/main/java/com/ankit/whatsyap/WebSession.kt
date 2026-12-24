@@ -54,6 +54,8 @@ internal class SlotBlocked : Exception()
 internal enum class PairCodeIssue { Failed, Throttled, Unavailable, Expired, Interrupted }
 
 internal sealed interface WebState {
+    /** Linked, and not told to stay away. A new network may start the next attempt right now. */
+    val canReconnect get() = this == Online || this == Offline || this == Restored
     object Fresh : WebState
     object Waiting : WebState
     object PairFailed : WebState
@@ -214,7 +216,11 @@ internal class WebCallbacks(store: ChatStore? = null) {
     fun commit(bytes: ByteArray): Boolean = runBlocking {
         commits.withLock {
             if (state.value == WebState.Closed || state.value == WebState.StorageFailure) return@withLock false
-            val events = decodeBatch(bytes) ?: return@withLock false
+            val events = decodeBatch(bytes)
+            if (events == null) {
+                android.util.Log.e("WhatsYap", "Refused an unreadable batch of ${bytes.size} bytes")
+                return@withLock false
+            }
             val store = target ?: return@withLock false
             val queue = downloads
             val media = if (queue != null) mutableListOf<MessageRef>() else null
@@ -370,7 +376,7 @@ internal class WebSession private constructor(
     }
 
     override suspend fun network(action: Int) = withContext(Dispatchers.IO) {
-        val allowed = state.value == WebState.Online || (action == 2 && state.value == WebState.Offline)
+        val allowed = if (action == 2) state.value.canReconnect else state.value == WebState.Online
         allowed && WebNative.network(slot, handle, action) == 1
     }
 

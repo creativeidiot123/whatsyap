@@ -29,7 +29,10 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     val prefs = prefsStore.state
     fun setTheme(value: AppThemePreference) = prefsStore.setTheme(value)
     fun setHaptics(enabled: Boolean) = prefsStore.setHaptics(enabled)
-    fun setAlertText(show: Boolean) = prefsStore.setAlertText(show)
+    fun setAlertText(show: Boolean) {
+        prefsStore.setAlertText(show)
+        if (!show) MessageAlerts.forget(getApplication())
+    }
     fun setShowUnreadFilter(show: Boolean) = prefsStore.setShowUnreadFilter(show)
     val accounts = linked.accounts
         .onEach(accountSettings::retainAccounts)

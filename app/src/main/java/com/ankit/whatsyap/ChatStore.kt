@@ -105,12 +105,9 @@ abstract class ChatStore {
     @Query("UPDATE Status SET text = '', revoked = 1 WHERE id = :id")
     protected abstract suspend fun clearStatus(id: String): Int
 
-    // A message deleted while still queued is never sent.
-    @Query("SELECT * FROM Message WHERE delivery = 'Pending' AND NOT revoked ORDER BY rowid LIMIT 1")
-    abstract fun nextPending(): Flow<Message?>
-
-    // Uploads have their own lane, so a large video never holds up a line of text. A reply to
-    // something still in the other lane can't exist: only sent messages can be quoted.
+    // A message deleted while still queued is never sent. Uploads have their own lane, so a large
+    // video never holds up a line of text. A reply to something still in the other lane can't
+    // exist: only sent messages can be quoted.
     @Query("""SELECT * FROM Message WHERE delivery = 'Pending' AND NOT revoked
         AND (media IS NOT NULL) = :media ORDER BY rowid LIMIT 1""")
     abstract fun nextPending(media: Boolean): Flow<Message?>
@@ -286,9 +283,6 @@ abstract class ChatStore {
     @RewriteQueriesToDropUnusedColumns
     abstract suspend fun unreadMessages(chat: String, now: Long): List<Message>
 
-    @Query("SELECT id FROM Message WHERE chatId = :chat AND readState = 1 AND NOT revoked")
-    abstract suspend fun unreadIds(chat: String): List<String>
-
     @Query("SELECT * FROM Contact WHERE id IN (:ids) OR alias IN (:ids)")
     abstract suspend fun contactsFor(ids: List<String>): List<Contact>
 
@@ -303,6 +297,16 @@ abstract class ChatStore {
     open suspend fun readVisible(chat: String, ids: List<String>) {
         if (ids.isEmpty()) return
         queueReceipts(chat, ids)
+        recountUnread(chat)
+    }
+
+    // Names no messages, because older Android versions allow only 999 of them in one statement.
+    @Query("UPDATE Message SET readState = 2 WHERE chatId = :chat AND readState = 1 AND NOT revoked")
+    protected abstract suspend fun queueAllReceipts(chat: String)
+
+    @Transaction
+    open suspend fun readAll(chat: String) {
+        queueAllReceipts(chat)
         recountUnread(chat)
     }
 
@@ -482,7 +486,9 @@ abstract class ChatStore {
         val current = message(thread(event.chat, event.alias), event.id) ?: return
         val allowed = if (event.mine) current.mine && current.delivery !in listOf(Delivery.Pending, Delivery.Failed)
             else !current.mine && samePerson(current.author, event.sender)
-        if (allowed && !current.system) rewrite(current, event.body, event.at)
+        // No text left is a removed caption. A message made of text can only be deleted.
+        val meant = event.body.isNotEmpty() || current.media != null
+        if (allowed && meant && !current.system) rewrite(current, event.body, event.at)
     }
 
     // A linked-device clear applies only to messages up to its timestamp. Keep local

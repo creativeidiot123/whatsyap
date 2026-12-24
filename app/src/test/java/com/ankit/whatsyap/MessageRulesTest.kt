@@ -88,6 +88,24 @@ class MessageRulesTest {
         take(event.copy(message = event.message.copy(media = spec, note = spec.note)))
         take(ChatEvent.Edit(group, null, "p", "new", ana, 300))
         assertEquals("new" to "Photo · new", row("p")!!.let { it.media?.caption to it.text })
+        // Removing the caption arrives as an edit without text. A text message can't become empty.
+        take(received("t"))
+        for ((id, at) in listOf("p" to 400L, "t" to 400L))
+            take(decodeBatch(frame(14, 1, at, 0, group, "", id, ana, ""))!!.single())
+        assertEquals("" to "Photo", row("p")!!.let { it.media?.caption to it.text })
+        assertEquals("text t" to 0L, row("t")!!.let { it.text to it.editedAt })
+    }
+
+    @Test fun markAsReadCoversEveryUnreadMessageHoweverMany() = runBlocking {
+        val ids = (1..1200).map { "m$it" }
+        ids.chunked(200).forEach { part -> take(*part.map { received(it) }.toTypedArray()) }
+        take(received("other", chat = "9@g.us"))
+        assertEquals(1200, dao.find(group)!!.unread)
+        dao.readAll(group)
+        assertEquals(0, dao.find(group)!!.unread)
+        assertTrue(dao.unreadMessages(group, 0).isEmpty())
+        assertEquals("m1", dao.receipts().first().first().id)
+        assertEquals(1, dao.find("9@g.us")!!.unread)
     }
 
     @Test fun deletedForMeDisappearsAndAReplayCannotBringItBack() = runBlocking {
@@ -104,7 +122,7 @@ class MessageRulesTest {
         take(received("a", time = 100), received("b", time = 200), received("c", time = 300))
         take(ChatEvent.ReadHere(group, null, "b"), ChatEvent.ReadHere(group, null, "unknown"))
         assertEquals(1, dao.find(group)!!.unread)
-        assertEquals(listOf("c"), dao.unreadIds(group))
+        assertEquals(listOf("c"), dao.unreadMessages(group, 0).map { it.id })
         assertTrue(dao.receipts().first().isEmpty())
     }
 

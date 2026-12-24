@@ -172,7 +172,7 @@ internal fun decodeBatch(bytes: ByteArray): List<ChatEvent>? {
                     minOf(time + STATUS_LIFETIME, expiry.takeIf { it > 0 } ?: Long.MAX_VALUE))))
             }
         } else if (kind == 14) {
-            if (text.isEmpty() || sender.isEmpty()) return null
+            if (sender.isEmpty()) return null
             events.add(ChatEvent.Edit(chat, alias, id, text, sender, time, mine = group and 2 != 0))
         } else if (kind == 2) {
             if (text.isNotEmpty()) return null

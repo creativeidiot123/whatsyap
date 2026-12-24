@@ -258,31 +258,79 @@ fn contact_frame_validates_jids_aliases_and_pushname_sentinel() {
     assert!(!same_domain.bytes.windows(11).any(|w| w == b"15559999999"));
 }
 
-#[tokio::test]
-async fn history_sync_emits_inline_contacts_pushnames_and_strict_aliases() {
+#[derive(Default)]
+struct AcceptAll(Mutex<Vec<Vec<u8>>>);
+
+impl Sink for AcceptAll {
+    fn state(&self, _: i32, _: i64, _: &str) {}
+    fn commit(&self, data: &[u8]) -> bool {
+        self.0.lock().unwrap().push(data.to_vec());
+        true
+    }
+}
+
+/// Runs a history chunk through the real hook and returns what reached the app.
+async fn import(name: &str, sync: &whatsapp_rust::waproto::whatsapp::HistorySync) -> Vec<Vec<u8>> {
     use whatsapp_rust::{
         HistorySyncCaptureHook,
         bot::Bot,
         store::{SqliteDatabase, SqliteDatabaseConfig},
         waproto::protobuf::Message as ProtoMessage,
-        waproto::whatsapp as wa,
     };
+    let mut raw = Vec::new();
+    sync.encode(&mut raw);
+    let dir = std::env::temp_dir().join(format!("{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir(&dir).unwrap();
+    let db = SqliteDatabase::open(
+        dir.join("history.db").to_str().unwrap(),
+        SqliteDatabaseConfig::default().with_read_pool_size(1),
+    )
+    .await
+    .unwrap();
+    let bot = Bot::builder()
+        .with_backend(db.store(1))
+        .build()
+        .await
+        .unwrap();
+    let sink = Arc::new(AcceptAll::default());
+    let (incoming, worker) = Incoming::start(sink.clone());
+    incoming
+        .on_history_sync(bot.client(), "chunk", None, &zlib_store(&raw))
+        .await
+        .unwrap();
+    drop(incoming);
+    worker.await.unwrap();
+    drop(bot);
+    drop(db);
+    std::fs::remove_dir_all(dir).unwrap();
+    std::mem::take(&mut *sink.0.lock().unwrap())
+}
 
-    fn zlib_store(raw: &[u8]) -> Vec<u8> {
-        let len = u16::try_from(raw.len()).unwrap();
-        let mut out = Vec::with_capacity(raw.len() + 11);
-        out.extend([0x78, 0x01, 0x01]);
+/// An uncompressed zlib stream, in as many stored blocks as the data needs.
+fn zlib_store(raw: &[u8]) -> Vec<u8> {
+    let mut out = vec![0x78, 0x01];
+    let blocks = raw.chunks(usize::from(u16::MAX));
+    let last = blocks.len().saturating_sub(1);
+    for (index, block) in blocks.enumerate() {
+        let len = block.len() as u16;
+        out.push(u8::from(index == last));
         out.extend(len.to_le_bytes());
         out.extend((!len).to_le_bytes());
-        out.extend(raw);
-        let (mut s1, mut s2) = (1u32, 0u32);
-        for &b in raw {
-            s1 = (s1 + u32::from(b)) % 65521;
-            s2 = (s2 + s1) % 65521;
-        }
-        out.extend(((s2 << 16) | s1).to_be_bytes());
-        out
+        out.extend(block);
     }
+    let (mut s1, mut s2) = (1u32, 0u32);
+    for &b in raw {
+        s1 = (s1 + u32::from(b)) % 65521;
+        s2 = (s2 + s1) % 65521;
+    }
+    out.extend(((s2 << 16) | s1).to_be_bytes());
+    out
+}
+
+#[tokio::test]
+async fn history_sync_emits_inline_contacts_pushnames_and_strict_aliases() {
+    use whatsapp_rust::waproto::whatsapp as wa;
 
     fn pair(pn: &str, lid: &str) -> wa::PhoneNumberToLIDMapping {
         let mut m = wa::PhoneNumberToLIDMapping::default();
@@ -317,45 +365,7 @@ async fn history_sync_emits_inline_contacts_pushnames_and_strict_aliases() {
         pushname("15550003333@s.whatsapp.net", "-"),
     ];
 
-    let mut raw = Vec::new();
-    sync.encode(&mut raw);
-    let compressed = zlib_store(&raw);
-
-    let dir = std::env::temp_dir().join(format!("contacts-history-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir(&dir).unwrap();
-    let db = SqliteDatabase::open(
-        dir.join("history.db").to_str().unwrap(),
-        SqliteDatabaseConfig::default().with_read_pool_size(1),
-    )
-    .await
-    .unwrap();
-    let bot = Bot::builder()
-        .with_backend(db.store(1))
-        .build()
-        .await
-        .unwrap();
-
-    #[derive(Default)]
-    struct AcceptAll(Mutex<Vec<Vec<u8>>>);
-    impl Sink for AcceptAll {
-        fn state(&self, _: i32, _: i64, _: &str) {}
-        fn commit(&self, data: &[u8]) -> bool {
-            self.0.lock().unwrap().push(data.to_vec());
-            true
-        }
-    }
-
-    let sink = Arc::new(AcceptAll::default());
-    let (incoming, worker) = Incoming::start(sink.clone());
-    incoming
-        .on_history_sync(bot.client(), "chunk", None, &compressed)
-        .await
-        .unwrap();
-    drop(incoming);
-    worker.await.unwrap();
-
-    let batches = sink.0.lock().unwrap();
+    let batches = import("contacts-history", &sync).await;
     assert_eq!(batches.len(), 1);
     let payload = &batches[0];
     // 1 inline contact + 2 valid pushnames (the "-" sentinel is skipped) = 3 records.
@@ -366,11 +376,73 @@ async fn history_sync_emits_inline_contacts_pushnames_and_strict_aliases() {
     assert!(!payload.windows(7).any(|w| w == b"222@lid"));
     assert!(!payload.windows(7).any(|w| w == b"333@lid"));
     assert!(!payload.windows(11).any(|w| w == b"15550003333"));
+}
 
-    drop(batches);
-    drop(bot);
-    drop(db);
-    std::fs::remove_dir_all(dir).unwrap();
+fn past(id: &str, msg: Message) -> whatsapp_rust::waproto::whatsapp::HistorySyncMsg {
+    use whatsapp_rust::waproto::{protobuf::MessageField, whatsapp as wa};
+    let mut key = wa::MessageKey::default();
+    key.id = Some(id.into());
+    let mut web = wa::WebMessageInfo::default();
+    web.key = MessageField::some(key);
+    web.message_timestamp = Some(1_700_000_000);
+    web.message = MessageField::some(msg);
+    let mut entry = wa::HistorySyncMsg::default();
+    entry.message = MessageField::some(web);
+    entry
+}
+
+fn conversation(
+    messages: Vec<whatsapp_rust::waproto::whatsapp::HistorySyncMsg>,
+) -> whatsapp_rust::waproto::whatsapp::HistorySync {
+    use whatsapp_rust::waproto::whatsapp as wa;
+    let mut conv = wa::Conversation::default();
+    conv.id = "456@s.whatsapp.net".into();
+    conv.messages = messages;
+    let mut sync = wa::HistorySync::default();
+    sync.sync_type = wa::history_sync::HistorySyncType::RECENT;
+    sync.conversations = vec![conv];
+    sync
+}
+
+#[tokio::test]
+async fn an_old_message_does_not_inherit_the_timer_its_chat_has_now() {
+    let mut timed = past("timed", Message::text("after"));
+    timed.message.as_option_mut().unwrap().ephemeral_duration = Some(60);
+    let mut sync = conversation(vec![past("plain", Message::text("before")), timed]);
+    sync.conversations[0].ephemeral_expiration = Some(86_400);
+    let batches = import("timer-history", &sync).await;
+    let expiry = |bytes: &[u8]| i64::from_be_bytes(bytes[10..18].try_into().unwrap());
+    let records = &batches[0][8..];
+    assert_eq!(expiry(records), 0);
+    let start = records.windows(5).position(|w| w == b"timed").unwrap();
+    // Kind, flags, two times, the chat, an empty alias, then the length of the ID.
+    let second = start - 4 - 4 - ("456@s.whatsapp.net".len() + 4) - 18;
+    assert_eq!(expiry(&records[second..]), 1_700_000_060_000);
+}
+
+#[tokio::test]
+async fn one_unreadable_message_or_a_full_batch_never_loses_a_history_chunk() {
+    let huge = past("huge", Message::text("x".repeat(MAX_BYTES)));
+    let batches = import(
+        "broken-history",
+        &conversation(vec![huge, past("fine", Message::text("still here"))]),
+    )
+    .await;
+    let all = batches.concat();
+    assert!(all.windows(11).any(|w| w == b"unsupported"));
+    assert!(all.windows(10).any(|w| w == b"still here"));
+
+    // The messages leave less space than the chat's own records need.
+    let frame = 18 + 5 * 4 + 2 * "456@s.whatsapp.net".len() + 1;
+    let mut sync = conversation(vec![past(
+        "a",
+        Message::text("y".repeat(MAX_BYTES - frame - 8)),
+    )]);
+    sync.conversations[0].ephemeral_expiration = Some(86_400);
+    sync.conversations[0].name = Some("Ana".into());
+    let batches = import("full-history", &sync).await;
+    assert_eq!(batches.len(), 2);
+    assert!(batches[1].windows(3).any(|w| w == b"Ana"));
 }
 
 #[test]

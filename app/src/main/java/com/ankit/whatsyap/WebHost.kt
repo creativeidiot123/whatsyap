@@ -90,9 +90,10 @@ internal class WebHost(private val app: Application, private val scope: Coroutin
                 if (!linked) return@collectLatest
                 val manager = app.getSystemService(ConnectivityManager::class.java) ?: return@collectLatest
                 val callback = object : ConnectivityManager.NetworkCallback() {
-                    private var previous: Network? = null
+                    // Null after starting without a network, so the first one counts as a change.
+                    private var previous: Network? = manager.activeNetwork
                     override fun onAvailable(network: Network) {
-                        if (previous != null && previous != network) switches.tryEmit(Unit)
+                        if (previous != network) switches.tryEmit(Unit)
                         previous = network
                         wifi.value = false
                     }
@@ -222,7 +223,7 @@ internal class WebHost(private val app: Application, private val scope: Coroutin
         }
         val gate = SwitchGate(elapsedRealtime())
         switches.collect {
-            if (gate.accept(elapsedRealtime(), web.state.value == WebState.Online)) {
+            if (gate.accept(elapsedRealtime(), web.state.value.canReconnect)) {
                 optionalWork("network switch") { web.network(2) }
             }
         }
@@ -245,10 +246,11 @@ internal suspend fun WebConnection.followVisibility(visible: Flow<Boolean>, away
     }
 }
 
+// The engine waits up to 15 minutes between its own attempts, so a new network has to wake it.
 internal class SwitchGate(private val opened: Long) {
     private var last: Long? = null
-    fun accept(now: Long, online: Boolean): Boolean {
-        if (!online || now - opened < 4000 || last?.let { now - it < 20000 } == true) return false
+    fun accept(now: Long, ready: Boolean): Boolean {
+        if (!ready || now - opened < 4000 || last?.let { now - it < 20000 } == true) return false
         last = now
         return true
     }

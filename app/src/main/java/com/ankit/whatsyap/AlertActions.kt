@@ -40,7 +40,7 @@ class AlertActions : BroadcastReceiver() {
         return try {
             // Queued in the database, so it is sent once the account is online again.
             if (reply != null) writer.send(key, reply, reply = null)
-            writer.store.readVisible(key.chatId, writer.store.unreadIds(key.chatId))
+            writer.store.readAll(key.chatId)
             true
         } catch (_: IllegalStateException) {
             false // Read-only by now, or the database is closing.

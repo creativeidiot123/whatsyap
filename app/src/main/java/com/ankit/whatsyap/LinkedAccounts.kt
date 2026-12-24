@@ -308,12 +308,8 @@ internal class LinkSlot(
     }
 
     fun reconnect() {
-        val web = activeWeb
-        if (web != null) {
-            scope.launch { optionalWork("reconnect") { web.network(2) } }
-        } else if (status.value.phase == LinkPhase.Failed) {
-            open(restoreOnly = true)
-        }
+        val web = activeWeb ?: return
+        scope.launch { optionalWork("reconnect") { web.network(2) } }
     }
 
     // A logged-out store can't be unlinked or reopened. Retiring it lets this slot link again.
@@ -349,15 +345,22 @@ internal suspend fun WebConnection.deliverMessages(): Unit = coroutineScope {
     launch { deliverLane(media = true) }
 }
 
-// Only a proven pre-dispatch failure can be retried.
+private const val RESEND_AFTER_MS = 3_000L
+
+// Only a proven pre-dispatch failure can be retried. It gets one more try by itself, because the
+// connection may have dropped mid-send and come back already. After that the user decides.
 private suspend fun WebConnection.deliverLane(media: Boolean) {
+    var refused: String? = null
     while (currentCoroutineContext().isActive) {
         state.first { it == WebState.Online }
         val item = store.nextPending(media).filterNotNull().first()
         if (state.value != WebState.Online) continue
-        if (submit(ThreadKey(accountId, item.chatId), item.id) == Submission.Rejected &&
-            state.value == WebState.Online) {
-            store.finish(item.chatId, item.id, Delivery.Failed)
+        if (submit(ThreadKey(accountId, item.chatId), item.id) != Submission.Rejected ||
+            state.value != WebState.Online) continue
+        if (refused == item.id) store.finish(item.chatId, item.id, Delivery.Failed)
+        else {
+            refused = item.id
+            delay(RESEND_AFTER_MS)
         }
     }
 }

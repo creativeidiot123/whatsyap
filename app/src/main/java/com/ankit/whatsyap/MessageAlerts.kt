@@ -90,6 +90,10 @@ internal class MessageAlerts(private val context: Context, private val account: 
             if (VisibleConversation.key == key || chat.unread == 0 || chat.mutedUntil > SystemClock.now() ||
                 chat.archived || chat.locked) {
                 service.cancel(token, ALERT_ID)
+                // The launcher must not name a chat that the app itself hides.
+                if (chat.locked) optionalWork("shortcut cleanup") {
+                    ShortcutManagerCompat.removeLongLivedShortcuts(context, listOf(shortcutId(slot, token)))
+                }
                 continue
             }
             val fresh = ids.isNotEmpty() && store.anyUnread(id, ids, SystemClock.now())
@@ -166,9 +170,10 @@ internal class MessageAlerts(private val context: Context, private val account: 
         private const val CHANNEL = "messages"
         private fun shortcutId(slot: Int, token: String) = "$slot:$token"
 
-        // An unlinked account leaves no chat names behind in the launcher.
-        fun forget(context: Context, slot: Int) = optionalWork("shortcut cleanup") {
-            val ids = ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }.filter { it.startsWith("$slot:") }
+        /** Takes chat names out of the launcher, for one account or for all of them. */
+        fun forget(context: Context, slot: Int? = null) = optionalWork("shortcut cleanup") {
+            val ids = ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }
+                .filter { slot == null || it.startsWith("$slot:") }
             if (ids.isNotEmpty()) ShortcutManagerCompat.removeLongLivedShortcuts(context, ids)
         }
     }

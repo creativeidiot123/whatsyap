@@ -58,3 +58,6 @@ class AccountSession(
 
     suspend fun expireOnTime() = store.watchExpiry(clock, ::expireDue)
 }
+
+/** What either lane would send next. */
+internal fun ChatStore.nextPending() = combine(nextPending(false), nextPending(true)) { text, upload -> text ?: upload }

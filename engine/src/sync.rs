@@ -100,7 +100,7 @@ impl Batch {
         at: i64,
         data: &str,
     ) -> HookResult {
-        if !(chat.is_group() || chat.is_pn() || chat.is_lid()) || data.is_empty() {
+        if !(chat.is_group() || chat.is_pn() || chat.is_lid()) || blank(data) {
             return Ok(());
         }
         self.bytes.extend([kind, u8::from(chat.is_group())]);
@@ -117,6 +117,14 @@ impl Batch {
 }
 
 impl Incoming {
+    /// Leaves space for everything that describes one chat or contact besides its messages.
+    async fn make_room(&self, batch: &mut Batch) -> HookResult {
+        if batch.count >= 128 || batch.bytes.len() > MAX_BYTES - 8192 {
+            self.commit(std::mem::take(batch)).await?;
+        }
+        Ok(())
+    }
+
     pub(super) async fn update(&self, client: &Client, event: &Event) -> HookResult {
         match event {
             Event::ContactUpdate(c) => {
@@ -255,9 +263,6 @@ impl Incoming {
             ),
             _ => return Ok(()),
         };
-        if value.trim().is_empty() {
-            return Ok(());
-        }
         let mut batch = Batch::default();
         batch.meta(
             chat,
@@ -353,6 +358,7 @@ impl HistorySyncCaptureHook for Incoming {
                 .filter(|t| *t > 0)
                 .unwrap_or(0);
             // Before its messages, so a locked chat is never listed in between.
+            self.make_room(&mut batch).await?;
             if conv.locked == Some(true) {
                 batch.meta(&chat, &alt, super::records::LOCK, conv_updated, "true")?;
             }
@@ -364,7 +370,7 @@ impl HistorySyncCaptureHook for Incoming {
                 let Some(key) = web.key.as_option() else {
                     continue;
                 };
-                let Some(id) = key.id.as_deref().filter(|s| !s.trim().is_empty()) else {
+                let Some(id) = key.id.as_deref().filter(|s| !blank(s)) else {
                     continue;
                 };
                 let Some(stamp) = web
@@ -429,12 +435,18 @@ impl HistorySyncCaptureHook for Incoming {
                                 });
                         }
                     }
+                    // The chat's timer says nothing about messages from before it was turned on.
                     let timer = msg
                         .get_base_message()
                         .context_info()
                         .and_then(|c| c.expiration)
-                        .or(conv.ephemeral_expiration);
-                    row.push(&info, msg, timer, &alt)?;
+                        .or(web.ephemeral_duration)
+                        .or(conv.ephemeral_expiration.filter(|_| msg.is_ephemeral()));
+                    if row.push(&info, msg, timer, &alt).is_err() {
+                        // As with live messages, one bad record must not cost the whole chunk.
+                        row = Batch::default();
+                        row.push_notice(&info, &alt, "unsupported")?;
+                    }
                     if let Some(kind) = row.bytes.first_mut() {
                         if *kind & !32 <= 1 {
                             *kind += 7;
@@ -442,7 +454,8 @@ impl HistorySyncCaptureHook for Incoming {
                             *kind += 2;
                         }
                     }
-                    if row.count > 0 {
+                    // A message that fills a batch by itself has no space for its reactions.
+                    if row.count > 0 && row.bytes.len() < MAX_BYTES / 2 {
                         if web.starred == Some(true) && row.count < MAX_RECORDS {
                             row.star(&chat, &alt, id, true, stamp)?;
                         }
@@ -496,18 +509,22 @@ impl HistorySyncCaptureHook for Incoming {
                 batch.bytes.extend(row.bytes);
                 batch.count += row.count;
             }
+            self.make_room(&mut batch).await?;
             if let Some(timer) = conv.ephemeral_expiration.filter(|t| *t > 0) {
                 let at = conv
                     .ephemeral_setting_timestamp
                     .and_then(|t| t.checked_mul(1000))
                     .unwrap_or(0);
-                batch.meta(&chat, &alt, super::records::TIMER, at, &timer.to_string())?;
+                batch.meta(
+                    &chat,
+                    &alt,
+                    super::records::TIMER,
+                    at,
+                    &super::records::timer(timer),
+                )?;
             }
             if chat.is_group() && (is_parent || !parent_id.is_empty() || is_default_subgroup) {
                 let safe_title = if title.len() < 1024 { title } else { "" };
-                if batch.count >= 128 || batch.bytes.len() > MAX_BYTES - 4096 {
-                    self.commit(std::mem::take(&mut batch)).await?;
-                }
                 batch.community_meta(
                     &chat,
                     is_parent,
@@ -520,13 +537,7 @@ impl HistorySyncCaptureHook for Incoming {
                 )?;
             }
             if !title.is_empty() && imported && title.len() < 1024 {
-                if batch.bytes.len() > MAX_BYTES - 2048 {
-                    self.commit(std::mem::take(&mut batch)).await?;
-                }
                 batch.meta(&chat, &alt, 15, 0, title)?;
-            }
-            if batch.count >= 128 {
-                self.commit(std::mem::take(&mut batch)).await?;
             }
         }
         let remainder = stream.remainder()?;
@@ -576,9 +587,7 @@ impl HistorySyncCaptureHook for Incoming {
                     looked
                 }
             };
-            if batch.count >= 128 || batch.bytes.len() > MAX_BYTES - 2048 {
-                self.commit(std::mem::take(&mut batch)).await?;
-            }
+            self.make_room(&mut batch).await?;
             batch.contact(ContactFrame {
                 jid: &jid,
                 alias: &alt,
@@ -615,9 +624,7 @@ impl HistorySyncCaptureHook for Incoming {
                     looked
                 }
             };
-            if batch.count >= 128 || batch.bytes.len() > MAX_BYTES - 2048 {
-                self.commit(std::mem::take(&mut batch)).await?;
-            }
+            self.make_room(&mut batch).await?;
             batch.contact(ContactFrame {
                 jid: &jid,
                 alias: &alt,
@@ -648,9 +655,7 @@ impl HistorySyncCaptureHook for Incoming {
                     looked
                 }
             };
-            if batch.count >= 128 || batch.bytes.len() > MAX_BYTES - 2048 {
-                self.commit(std::mem::take(&mut batch)).await?;
-            }
+            self.make_room(&mut batch).await?;
             batch.contact(ContactFrame {
                 jid: &hint.jid,
                 alias: &alt,
