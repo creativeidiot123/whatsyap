@@ -1,0 +1,48 @@
+<resources>
+    <string name="media_photo">Fotoğraf</string>
+    <string name="media_video">Video</string>
+    <string name="media_document">Belge</string>
+    <string name="media_voice">Sesli mesaj</string>
+    <string name="media_audio">Ses dosyası</string>
+    <string name="media_prepare_error">Dosya hazırlanamadı. En fazla 128 MiB boyutunda okunabilir bir dosya seçin veya belge olarak gönderin.</string>
+    <string name="media_record_error">Kayıt yapılamadı. Mikrofonu kontrol edip tekrar deneyin.</string>
+    <string name="media_mic_error">Sesli mesaj kaydetmek için mikrofon erişimine izin verin.</string>
+    <string name="media_queue_error">Ek sıraya alınamadı. Depolama alanını ve hesap erişimini kontrol edin.</string>
+    <string name="media_fetch_error">Dosya kullanılamıyor. Bağlantıyı ve boş alanı kontrol edin.</string>
+    <string name="media_preview_error">Bu biçim bu cihazda önizlenemiyor.</string>
+    <string name="media_stop">Durdur</string>
+    <string name="media_play">Oynat</string>
+    <string name="media_pause">Duraklat</string>
+    <string name="media_toggle">Oynat / Duraklat</string>
+    <string name="media_caption">Açıklama</string>
+    <string name="media_open">Aç</string>
+    <string name="media_retry">Tekrar dene</string>
+    <string name="media_save">Bir kopyasını kaydet</string>
+    <string name="media_saved">Kopya kaydedildi</string>
+    <string name="media_video_document">Video dönüştürülemedi. Özgün dosya belge olarak gönderilsin mi?</string>
+    <string name="media_retention">İndirilenleri sakla</string>
+    <string name="media_days">Gün sayısı: %1$d</string>
+    <string name="media_days_info">Bu süre, sohbetteki mevcut ve yeni dosyalar için indirme anından itibaren geçerlidir. Dosyayı WhatsYap dışında tutmak için bir kopyasını kaydet.</string>
+    <string name="media_days_error">İndirme ayarı kaydedilemedi.</string>
+    <string name="media_gallery">Galeri</string>
+    <string name="media_gallery_subtitle">Fotoğraf ve videolar</string>
+    <string name="media_camera">Kamera</string>
+    <string name="media_camera_subtitle">Fotoğraf çek</string>
+    <string name="media_record_video">Video kaydet</string>
+    <string name="media_quality_title">Fotoğraf kalitesi</string>
+    <string name="media_quality_standard">Standart</string>
+    <string name="media_quality_hd">HD</string>
+    <string name="media_quality_original">Özgün</string>
+    <string name="media_quality_original_hint">Tam çözünürlüklü fotoğrafları sıkıştırmadan dosya olarak gönderir.</string>
+    <string name="media_camera_error">Bu cihazda kamera açılamadı.</string>
+    <string name="media_remove_item">Öğeyi kaldır</string>
+    <string name="media_preparing_progress">%1$d / %2$d hazırlanıyor…</string>
+    <plurals name="media_send_count_as">
+        <item quantity="one">%2$s olarak %1$d gönder</item>
+        <item quantity="other">%2$s olarak %1$d gönder</item>
+    </plurals>
+    <plurals name="media_skipped_count">
+        <item quantity="one">%1$d dosya hazırlanamadı ve atlandı.</item>
+        <item quantity="other">%1$d dosya hazırlanamadı ve atlandı.</item>
+    </plurals>
+</resources>

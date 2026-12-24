@@ -4,7 +4,7 @@ on:
   push:
     branches: ["main"]
     paths:
-      - "rustbridge/**"
+      - "engine/**"
       - ".github/workflows/rust-so-cache.yml"
       - ".github/workflows/build-rust-so.yml"
   # Bot-merged PRs don't fire push events, so this keeps main's Rust cache warm.
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: wupp-rust-so-cache
+  group: whatsyap-rust-so-cache
   cancel-in-progress: true
 
 jobs:

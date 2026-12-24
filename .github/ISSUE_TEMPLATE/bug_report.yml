@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a bug or unexpected behavior in Wupp
+description: Report a bug or unexpected behavior in WhatsYap
 title: "[Bug] "
 labels: ["bug", "triage"]
 body:
@@ -32,7 +32,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Wupp version
+      label: WhatsYap version
       description: Shown in Settings under Updates & GitHub Support.
       placeholder: v1.0.0
     validations:

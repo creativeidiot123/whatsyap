@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use whatsapp_rust::ConnectAdmission;
+use whatsapp_rust::pair_code::PairCodeRejection;
 use whatsapp_rust::types::events::{ConnectFailure, ConnectFailureReason, Event, EventHandler};
+use whatsapp_rust::wacore::types::presence::{ChatActivity, PresenceStatus};
 
 pub(crate) fn now() -> i64 {
     SystemTime::now()
@@ -67,9 +69,22 @@ impl Policy {
         }
     }
 
+    pub fn failed(&self) {
+        // No reconnect on an abnormal task exit. Preserve any saved admission deadline.
+        self.sink.state(9, 0, "");
+    }
+
     pub fn exited(&self) {
         let deadline = self.until.lock().map_or(i64::MAX, |v| *v);
         self.sink.state(9, deadline, "");
+    }
+
+    pub fn clear_pair_code(&self) {
+        self.sink.state(15, 0, "");
+    }
+
+    pub fn pair_code_failed(&self) {
+        self.sink.state(12, 0, "");
     }
 
     pub fn restrict(&self, duration: Option<Duration>) -> bool {
@@ -160,11 +175,51 @@ impl EventHandler for Events {
                 let ttl = i64::try_from(qr.timeout.as_millis()).unwrap_or(0);
                 policy.sink.state(2, now().saturating_add(ttl), &qr.code);
             }
+            Event::PairingCode(pc) => {
+                let ttl = i64::try_from(pc.timeout.as_millis()).unwrap_or(0);
+                policy.sink.state(11, now().saturating_add(ttl), &pc.code);
+            }
+            Event::PairingCodeError(err) => {
+                let reason = match err.rejection {
+                    Some(r) if r.is_throttled() => 1,
+                    Some(PairCodeRejection::FeatureNotAvailable) => 2,
+                    _ => 0,
+                };
+                policy.sink.state(12, reason, "");
+            }
+            Event::PairingCodeRefresh(_) => policy.sink.state(13, 0, ""),
+            Event::PairingQrCodesExhausted(exhausted) => {
+                if exhausted.disconnected {
+                    policy.sink.state(8, 0, "");
+                } else {
+                    policy.sink.state(14, 0, "");
+                }
+            }
+            Event::Presence(p) => policy.sink.state(
+                if p.status == PresenceStatus::Available {
+                    21
+                } else {
+                    20
+                },
+                // Only sent when the contact shares it.
+                p.last_seen.map_or(0, |t| t.as_millis()),
+                &p.from.to_non_ad_string(),
+            ),
+            Event::ChatPresence(p) if !p.source.is_from_me => {
+                let code = match p.state {
+                    ChatActivity::Typing => 22,
+                    ChatActivity::RecordingAudio => 23,
+                    _ => 24,
+                };
+                policy
+                    .sink
+                    .state(code, 0, &p.source.chat.to_non_ad_string());
+            }
             Event::Connected(_) => policy.sink.state(3, 0, ""),
             // Pairing normally hands off to a new connection. Only a terminal
-            // pairing event should end the QR flow during this transition.
+            // pairing event should end the flow during this transition.
             Event::PairSuccess(_) => policy.sink.state(7, 0, ""),
-            Event::PairingQrCodesExhausted(_) | Event::PairError(_) => policy.sink.state(8, 0, ""),
+            Event::PairError(_) => policy.sink.state(8, 0, ""),
             Event::Disconnected(_) | Event::ConnectFailure(_) => policy.sink.state(4, 0, ""),
             _ => {}
         }

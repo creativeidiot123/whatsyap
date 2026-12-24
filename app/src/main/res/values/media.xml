@@ -1,0 +1,48 @@
+<resources>
+    <string name="media_photo">Photo</string>
+    <string name="media_video">Video</string>
+    <string name="media_document">Document</string>
+    <string name="media_voice">Voice note</string>
+    <string name="media_audio">Audio file</string>
+    <string name="media_prepare_error">Could not prepare this file. Choose a readable file up to 128 MiB or send it as a document.</string>
+    <string name="media_record_error">Could not record. Check your microphone and try again.</string>
+    <string name="media_mic_error">Allow microphone access to record voice notes.</string>
+    <string name="media_queue_error">Could not queue this attachment. Check storage and account access.</string>
+    <string name="media_fetch_error">File unavailable. Check your connection and free space.</string>
+    <string name="media_preview_error">Cannot preview this format on this device.</string>
+    <string name="media_stop">Stop</string>
+    <string name="media_play">Play</string>
+    <string name="media_pause">Pause</string>
+    <string name="media_toggle">Play / Pause</string>
+    <string name="media_caption">Caption</string>
+    <string name="media_open">Open</string>
+    <string name="media_retry">Retry</string>
+    <string name="media_save">Save a copy</string>
+    <string name="media_saved">Copy saved</string>
+    <string name="media_video_document">Video conversion failed. Send the original file as a document?</string>
+    <string name="media_retention">Keep downloads</string>
+    <string name="media_days">Days: %1$d</string>
+    <string name="media_days_info">Applies to existing and new downloads in this chat, counted from download time. Save a copy to keep a file outside WhatsYap.</string>
+    <string name="media_days_error">Could not save the download setting.</string>
+    <string name="media_gallery">Gallery</string>
+    <string name="media_gallery_subtitle">Photos &amp; videos</string>
+    <string name="media_camera">Camera</string>
+    <string name="media_camera_subtitle">Take a photo</string>
+    <string name="media_record_video">Record video</string>
+    <string name="media_quality_title">Photo quality</string>
+    <string name="media_quality_standard">Standard</string>
+    <string name="media_quality_hd">HD</string>
+    <string name="media_quality_original">Original</string>
+    <string name="media_quality_original_hint">Sends full-resolution photos as files without compression.</string>
+    <string name="media_camera_error">Could not open the camera on this device.</string>
+    <string name="media_remove_item">Remove item</string>
+    <string name="media_preparing_progress">Preparing %1$d of %2$d…</string>
+    <plurals name="media_send_count_as">
+        <item quantity="one">Send %1$d as %2$s</item>
+        <item quantity="other">Send %1$d as %2$s</item>
+    </plurals>
+    <plurals name="media_skipped_count">
+        <item quantity="one">%1$d file could not be prepared and was skipped.</item>
+        <item quantity="other">%1$d files could not be prepared and were skipped.</item>
+    </plurals>
+</resources>

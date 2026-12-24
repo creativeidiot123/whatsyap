@@ -1,0 +1,50 @@
+<resources>
+    <string name="media_photo">Foto</string>
+    <string name="media_video">Video</string>
+    <string name="media_document">Documento</string>
+    <string name="media_voice">Nota vocale</string>
+    <string name="media_audio">File audio</string>
+    <string name="media_prepare_error">Impossibile preparare il file. Scegli un file leggibile fino a 128 MiB o invialo come documento.</string>
+    <string name="media_record_error">Registrazione non riuscita. Controlla il microfono e riprova.</string>
+    <string name="media_mic_error">Consenti l’accesso al microfono per registrare note vocali.</string>
+    <string name="media_queue_error">Impossibile mettere in coda l’allegato. Controlla lo spazio e l’accesso all’account.</string>
+    <string name="media_fetch_error">File non disponibile. Controlla la connessione e lo spazio libero.</string>
+    <string name="media_preview_error">Anteprima non disponibile per questo formato sul dispositivo.</string>
+    <string name="media_stop">Ferma</string>
+    <string name="media_play">Riproduci</string>
+    <string name="media_pause">Pausa</string>
+    <string name="media_toggle">Riproduci / Pausa</string>
+    <string name="media_caption">Didascalia</string>
+    <string name="media_open">Apri</string>
+    <string name="media_retry">Riprova</string>
+    <string name="media_save">Salva una copia</string>
+    <string name="media_saved">Copia salvata</string>
+    <string name="media_video_document">Conversione video non riuscita. Inviare il file originale come documento?</string>
+    <string name="media_retention">Conserva i download</string>
+    <string name="media_days">Giorni: %1$d</string>
+    <string name="media_days_info">Vale per i download attuali e futuri di questa chat a partire dal momento del download. Salva una copia per conservare il file fuori da WhatsYap.</string>
+    <string name="media_days_error">Impossibile salvare questa impostazione.</string>
+    <string name="media_gallery">Galleria</string>
+    <string name="media_gallery_subtitle">Foto e video</string>
+    <string name="media_camera">Fotocamera</string>
+    <string name="media_camera_subtitle">Scatta una foto</string>
+    <string name="media_record_video">Registra video</string>
+    <string name="media_quality_title">Qualità foto</string>
+    <string name="media_quality_standard">Standard</string>
+    <string name="media_quality_hd">HD</string>
+    <string name="media_quality_original">Originale</string>
+    <string name="media_quality_original_hint">Invia le foto a piena risoluzione come file senza compressione.</string>
+    <string name="media_camera_error">Impossibile aprire la fotocamera su questo dispositivo.</string>
+    <string name="media_remove_item">Rimuovi elemento</string>
+    <string name="media_preparing_progress">Preparazione %1$d di %2$d…</string>
+    <plurals name="media_send_count_as">
+        <item quantity="one">Invia %1$d come %2$s</item>
+        <item quantity="many">Invia %1$d come %2$s</item>
+        <item quantity="other">Invia %1$d come %2$s</item>
+    </plurals>
+    <plurals name="media_skipped_count">
+        <item quantity="one">%1$d file non può essere preparato ed è stato saltato.</item>
+        <item quantity="many">%1$d file non possono essere preparati e sono stati saltati.</item>
+        <item quantity="other">%1$d file non possono essere preparati e sono stati saltati.</item>
+    </plurals>
+</resources>

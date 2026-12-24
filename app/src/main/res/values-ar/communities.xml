@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_communities">المجتمعات</string>
+    <string name="community_info">معلومات المجتمع</string>
+    <string name="community_action_pin">تثبيت المجتمع</string>
+    <string name="community_action_unpin">إلغاء تثبيت المجتمع</string>
+    <string name="community_search_groups">البحث في المجموعات…</string>
+    <string name="community_announcements">الإعلانات</string>
+    <string name="community_no_groups">لا توجد مجموعات في هذا المجتمع بعد</string>
+    <string name="community_no_groups_match">لا توجد مجموعات مطابقة</string>
+    <string name="communities_empty_title">لا توجد مجتمعات بعد</string>
+    <string name="communities_empty_body">ستظهر مجتمعاتك ومجموعاتها هنا بمجرد المزامنة.</string>
+    <plurals name="community_members_count">
+        <item quantity="zero">لا أعضاء</item>
+        <item quantity="one">عضو واحد</item>
+        <item quantity="two">عضوان</item>
+        <item quantity="few">%1$d أعضاء</item>
+        <item quantity="many">%1$d عضوًا</item>
+        <item quantity="other">%1$d عضو</item>
+    </plurals>
+    <plurals name="community_groups_count">
+        <item quantity="zero">لا مجموعات</item>
+        <item quantity="one">مجموعة واحدة</item>
+        <item quantity="two">مجموعتان</item>
+        <item quantity="few">%1$d مجموعات</item>
+        <item quantity="many">%1$d مجموعة</item>
+        <item quantity="other">%1$d مجموعة</item>
+    </plurals>
+</resources>

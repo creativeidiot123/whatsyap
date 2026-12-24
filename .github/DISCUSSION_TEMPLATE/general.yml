@@ -3,11 +3,11 @@ body:
   - type: markdown
     attributes:
       value: |
-        Hang out, share device test notes, or talk about anything Wupp-related. (For crashes or broken features, please open a Bug Report under Issues.)
+        Hang out, share device test notes, or talk about anything WhatsYap-related. (For crashes or broken features, please open a Bug Report under Issues.)
   - type: input
     id: environment
     attributes:
-      label: Device & Wupp version (optional)
+      label: Device & WhatsYap version (optional)
       placeholder: e.g. Redmi Note 12 / Android 14 / v0.3.8-pre.4
     validations:
       required: false

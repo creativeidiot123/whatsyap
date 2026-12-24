@@ -1,0 +1,4 @@
+<paths>
+    <cache-path name="preview" path="open-documents/" />
+    <cache-path name="camera" path="camera-capture/" />
+</paths>

@@ -1,0 +1,13 @@
+<resources>
+    <string name="viewer_position">%1$d / %2$d</string>
+    <string name="viewer_zoom">Yakınlaştır veya uzaklaştır</string>
+    <string name="document_unavailable">Belge açılamadı. Bir kopyasını kaydetmeyi deneyin.</string>
+    <string name="export_summary">Dosya · %1$d  ·  Toplam · %2$s</string>
+    <string name="export_missing">%1$s indirilecek. Mobil veri kullanılabilir.</string>
+    <string name="export_destination">Fotoğraf ve videolar galeride, diğer dosyalar İndirilenler’de görünür. Kopyalar siz silene kadar WhatsYap klasörlerinde kalır.</string>
+    <string name="export_folder">Kalıcı kopyalar için bir klasör seçin.</string>
+    <string name="export_folder_error">Klasör seçici açılamadı.</string>
+    <string name="export_progress">Kaydediliyor · %1$d / %2$d</string>
+    <string name="export_done">Kaydedilen · %1$d</string>
+    <string name="export_failed">Kaydedilemeyen · %1$d</string>
+</resources>

@@ -2,11 +2,11 @@
 
 <br/>
 
-<img src="app/src/main/res/drawable/wupp_logo.png" alt="Wupp logo" width="112" />
+<img src="assets/whatsyap_logo.png" alt="WhatsYap logo" width="112" />
 
-# Wupp
+# WhatsYap
 
-**A clean WhatsApp companion app for Android with privacy switches, AMOLED design, and native calls.**
+**A native Material 3 Android companion app for managing multiple WhatsApp accounts in one unified inbox.**
 
 <br/>
 
@@ -17,46 +17,22 @@
 
 <br/>
 
-[**Download**](#download) · [**Screenshots**](#screenshots) · [**Features**](#features) · [**Build**](#for-developers)
+[**Download**](#download) · [**Features**](#features) · [**Build**](#for-developers)
 
 </div>
 
 > [!IMPORTANT]
-> **Keep official WhatsApp installed.** Wupp links as a companion device, not a replacement. You still need the official app to verify your account, start chats with unknown numbers, and keep your linked session alive.
-
----
-
-## <a id="screenshots"></a>Screenshots
-
-<div align="center">
-  <img src="assets/screenshots/showcase.jpg" alt="Wupp chats and group conversation in dark and light themes" width="100%" />
-</div>
+> **Keep official WhatsApp installed.** WhatsYap links as an unofficial companion device, not a replacement. You still need the official app to verify your account, handle calls, and keep linked sessions active.
 
 ---
 
 ## <a id="features"></a>Features
 
-### Privacy
-- **Ghost Mode:** Freeze your last seen and stay hidden while online.
-- **Hide Ticks & Typing:** Control read ticks, voice-note played ticks, and typing/recording status globally or per chat.
-- **Keep Deleted Messages:** Save deleted messages, statuses, and edit history locally.
-- **App & Chat Lock:** Lock the app or individual chats, and hide contact names and profile photos inside chats.
-
-### Calls & Media
-- **In-App Voice & Video Calls:** Native encrypted calls inside Wupp with a draggable corner self-preview.
-- **View-Once Media:** Open and send view-once photos, videos, and voice notes.
-- **Better Photos & Voice Notes:** Send multiple photos/videos with captions, pause and resume voice notes, and transcribe audio offline.
-
-### Look & Feel
-- **AMOLED & Glass UI:** A pure-black theme with translucent bars and popups.
-- **Custom Home Screen:** Choose home layouts, customize colors, and hide tabs you don't use.
-- **Stickers:** Create custom stickers and keep favorites saved locally.
-
-### Handy Extras
-- **Better Groups:** Mention autocomplete, member quick cards, and group-management helpers.
-- **Locations, Contacts & QR:** Map previews, location sharing, contact cards, and QR scanning/sharing.
-- **Scheduled Messages & Drafts:** Schedule messages and keep unsent drafts per chat.
-- **Multi-Account & Easy Updates:** Switch between accounts and install signed updates inside the app.
+- **Multi-Account Unified Inbox:** Link up to four accounts by QR code and read them in one timeline, with per-account labels, custom colors, and instant account filtering.
+- **Isolated Storage & Sessions:** Each linked account keeps its own Room database, protocol store, drafts, pending queue, and cooldown tracking.
+- **Material 3 Expressive UI:** Light and dark themes, adaptive two-pane layout on wide screens, collapsing headers, swipe-to-reply, pinned chats, communities, and view-only text Status updates.
+- **Private Media & Storage Controls:** Send and view photos, videos, voice notes, and documents with bounded caches, per-chat retention, Wi-Fi auto-download controls, and explicit copy exports.
+- **Honest Delivery & Privacy Behavior:** Normal read receipts, typing indicators, revocations, and disappearing-message expiry without hidden stealth overrides or scheduled-send automation.
 
 ---
 
@@ -66,39 +42,46 @@
 
 1. Keep official WhatsApp installed and logged in.
 2. Download and install the latest APK from [Releases](https://github.com/creativeidiot123/Wupp/releases/latest).
-3. Complete setup, then link Wupp from **Linked devices** in official WhatsApp using a QR code or phone link code.
+3. Tap **Link WhatsApp** and scan the QR code from **Linked devices** in official WhatsApp.
 
-Wupp targets Android 8.0 (API 26) and newer. Most modern phones use the `arm64-v8a` APK; the universal build is available where needed.
+WhatsYap targets Android 8.0 (API 26) and newer. Most modern phones use the `arm64-v8a` APK; the universal build is available where needed.
 
 ---
 
 ## Privacy & Safety
 
-Wupp is designed to keep your conversations and data on your device. Review the source code and permissions, and make your own assessment before using any unofficial WhatsApp companion client.
+WhatsYap stores your chats, media cache, and linked-session files locally on your device. Review the source code and permissions before using any unofficial WhatsApp companion client.
 
-Unofficial companion clients may violate WhatsApp's Terms of Service and can carry a risk of account restrictions. Use at your own risk, and keep the official WhatsApp app installed.
+Unofficial companion clients may violate WhatsApp's Terms of Service and can lead to temporary or permanent account restrictions. Use at your own risk, and keep official WhatsApp installed.
 
 ---
 
 ## <a id="for-developers"></a>For Developers
 
-- `app/` contains the Kotlin + Jetpack Compose Android application.
-- `rustbridge/` contains the Rust JNI bridge.
-- The Android application ID is `com.wupp.app`; the minimum SDK is 26.
+- `app/` contains the Kotlin + Jetpack Compose Android application (`applicationId = com.ankit.whatsyap`, minSdk 26).
+- `engine/` contains the Rust Web adapter (`libwhatsyap_web.so`).
+- See [app/README.md](app/README.md) for testing and architecture details.
 
-Build requirements include the Android SDK and NDK, JDK 17+, Gradle, and the Rust Android target for the ABI you are building.
+Build requirements include the Android SDK and NDK, JDK 17+, Gradle, and the Rust Android target for your ABI.
 
 ```bash
-bash rustbridge/build-android.sh
-gradle assembleDebug
+bash engine/build-android.sh
+gradle :app:assembleDebug
+```
+
+On Windows:
+
+```powershell
+.\engine\build-android.ps1 -Abi arm64-v8a
+.\gradlew.bat :app:assembleDebug --no-daemon --console=plain
 ```
 
 ---
 
 ## Disclaimer
 
-Wupp is an independent, source-available app and is not affiliated with or endorsed by WhatsApp LLC or Meta Platforms, Inc. Use of unofficial companion clients may violate WhatsApp's Terms of Service and may result in account restrictions.
+WhatsYap is an independent, source-available app and is not affiliated with or endorsed by WhatsApp LLC or Meta Platforms, Inc. Use of unofficial companion clients may violate WhatsApp's Terms of Service and may result in account restrictions.
 
 ## Credits & License
 
-Built with [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust), Jetpack Compose, Material 3, Room, Media3, CameraX, and Coil. See [LICENSE](LICENSE) for licensing terms.
+Built with [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust), Jetpack Compose, Material 3, Room, and Media3. See [LICENSE](LICENSE) for licensing terms.

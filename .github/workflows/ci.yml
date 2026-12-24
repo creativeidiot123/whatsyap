@@ -38,24 +38,26 @@ jobs:
               - '!.github/DISCUSSION_TEMPLATE/**'
               - '!.github/PULL_REQUEST_TEMPLATE.md'
 
-  rust-bridge-check:
-    name: Rust Bridge Check & Build Check
+  rust-engine-check:
+    name: Rust Engine Check & Tests
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: rustbridge
+        working-directory: engine
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: rustbridge
-          prefix-key: ci-host-v1
+          workspaces: engine
+          prefix-key: ci-host-v2
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Check Rust bridge library
-        run: cargo check --lib
+      - name: Check and test Rust engine
+        run: |
+          cargo check --lib --locked
+          cargo test --lib --locked
 
   android-build:
     name: Android Build (Rust + Gradle)
@@ -69,8 +71,8 @@ jobs:
         id: so-cache
         uses: actions/cache@v6
         with:
-          path: app/src/main/jniLibs/arm64-v8a/libwhatsbridge_rs.so
-          key: so-arm64-v8a-${{ runner.os }}-ndk27-${{ hashFiles('rustbridge/**') }}
+          path: app/src/main/jniLibs/arm64-v8a/libwhatsyap_web.so
+          key: so-whatsyap-arm64-v8a-${{ runner.os }}-ndk27-${{ hashFiles('engine/**') }}
 
       - uses: actions/setup-java@v6
         with:
@@ -85,8 +87,8 @@ jobs:
       - if: steps.so-cache.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: rustbridge
-          prefix-key: ci-arm64-v1
+          workspaces: engine
+          prefix-key: ci-arm64-v2
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - uses: android-actions/setup-android@v3
@@ -101,17 +103,17 @@ jobs:
             sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
           fi
 
-      - name: Build libwhatsbridge_rs.so (arm64-v8a)
+      - name: Build libwhatsyap_web.so (arm64-v8a)
         if: steps.so-cache.outputs.cache-hit != 'true'
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
           ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.0.12077973
-        run: bash rustbridge/build-android.sh
+        run: bash engine/build-android.sh
 
       - name: Verify 16 KB ELF alignment (arm64-v8a)
         run: |
           set -euo pipefail
-          SO="app/src/main/jniLibs/arm64-v8a/libwhatsbridge_rs.so"
+          SO="app/src/main/jniLibs/arm64-v8a/libwhatsyap_web.so"
           ALIGNS="$(readelf -lW "$SO" | awk '$1 == "LOAD" { print $NF }')"
           test -n "$ALIGNS"
           for a in $ALIGNS; do
@@ -126,18 +128,18 @@ jobs:
         with:
           gradle-version: "9.6.1"
 
-      - name: Build Debug APK
-        run: gradle :app:assembleDebug -PWUPP_GITHUB_REPO=${{ github.repository }}
+      - name: Build Debug and Release APKs
+        run: gradle :app:assembleDebug :app:assembleRelease
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: wupp-debug-apk
+          name: whatsyap-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 7
 
   unit-tests:
-    name: Unit & screenshot tests
+    name: Unit tests & Lint
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
@@ -160,26 +162,13 @@ jobs:
         with:
           gradle-version: "9.6.1"
 
-      # JVM tests (Robolectric + Roborazzi). Screenshots are recorded, not compared, so they
-      # never fail the build; they're uploaded below for a visual check.
-      - name: Run unit tests
-        run: gradle :app:testDebugUnitTest :next:testDebugUnitTest :next:assembleDebug -Proborazzi.record=true -PWUPP_GITHUB_REPO=${{ github.repository }}
+      - name: Run unit tests and lint
+        run: gradle :app:testDebugUnitTest :app:lintDebug
 
       - name: Upload test report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: unit-test-report
-          path: |
-            app/build/reports/tests/testDebugUnitTest
-            next/build/reports/tests/testDebugUnitTest
-          retention-days: 7
-
-      - name: Upload screenshots
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: roborazzi-screenshots
-          path: app/build/outputs/roborazzi
-          if-no-files-found: ignore
+          path: app/build/reports/tests/testDebugUnitTest
           retention-days: 7

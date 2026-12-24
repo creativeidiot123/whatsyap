@@ -1,0 +1,13 @@
+<resources>
+    <string name="viewer_position">%1$d من %2$d</string>
+    <string name="viewer_zoom">تكبير أو تصغير</string>
+    <string name="document_unavailable">تعذّر فتح هذا المستند. جرّب حفظ نسخة.</string>
+    <string name="export_summary">الملفات · %1$d  ·  الإجمالي · %2$s</string>
+    <string name="export_missing">يلزم تنزيل %1$s. قد تُستخدم بيانات الجوّال.</string>
+    <string name="export_destination">ستظهر الصور والفيديوهات في المعرض وباقي الملفات في التنزيلات. تبقى النسخ في مجلدات WhatsYap حتى تحذفها.</string>
+    <string name="export_folder">اختر مجلدًا لحفظ النسخ الدائمة.</string>
+    <string name="export_folder_error">تعذّر فتح أداة اختيار المجلدات.</string>
+    <string name="export_progress">جارٍ حفظ %1$d من %2$d</string>
+    <string name="export_done">تم الحفظ · %1$d</string>
+    <string name="export_failed">تعذّر الحفظ · %1$d</string>
+</resources>

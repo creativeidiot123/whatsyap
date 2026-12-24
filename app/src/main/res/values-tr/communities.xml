@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_communities">Topluluklar</string>
+    <string name="community_info">Topluluk bilgisi</string>
+    <string name="community_action_pin">Topluluğu sabitle</string>
+    <string name="community_action_unpin">Sabitlemeyi kaldır</string>
+    <string name="community_search_groups">Gruplarda ara…</string>
+    <string name="community_announcements">Duyurular</string>
+    <string name="community_no_groups">Bu toplulukta henüz grup yok</string>
+    <string name="community_no_groups_match">Eşleşen grup yok</string>
+    <string name="communities_empty_title">Henüz topluluk yok</string>
+    <string name="communities_empty_body">Topluluklarınız ve grupları senkronize edildikten sonra burada görünür.</string>
+    <plurals name="community_members_count">
+        <item quantity="one">%1$d üye</item>
+        <item quantity="other">%1$d üye</item>
+    </plurals>
+    <plurals name="community_groups_count">
+        <item quantity="one">%1$d grup</item>
+        <item quantity="other">%1$d grup</item>
+    </plurals>
+</resources>

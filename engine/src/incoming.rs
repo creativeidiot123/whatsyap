@@ -12,8 +12,60 @@ use whatsapp_rust::wacore_binary::{Jid, JidExt};
 use whatsapp_rust::waproto::whatsapp::{Message, message::protocol_message::Type};
 use whatsapp_rust::{HookResult, InboundDurabilityHook};
 
+#[path = "records.rs"]
+mod records;
+#[path = "sync.rs"]
+mod sync;
+
 const MAX_BYTES: usize = 1 << 20;
 const MAX_RECORDS: u32 = 256;
+pub(super) const CONTACT_HAS_SAVED: u8 = 1;
+pub(super) const CONTACT_IS_SAVED: u8 = 2;
+pub(super) const CONTACT_HAS_PUSH: u8 = 4;
+pub(super) const CONTACT_HAS_VERIFIED: u8 = 8;
+
+pub(super) struct ReactionFrame<'a> {
+    pub chat: &'a Jid,
+    pub alias: &'a str,
+    pub target_id: &'a str,
+    pub reactor: &'a str,
+    pub emoji: &'a str,
+    pub from_me: bool,
+    pub at: i64,
+}
+
+pub(super) struct ContactFrame<'a> {
+    pub jid: &'a Jid,
+    pub alias: &'a str,
+    pub flags: u8,
+    pub at: i64,
+    pub saved_name: &'a str,
+    pub push_name: &'a str,
+    pub verified_name: &'a str,
+}
+
+pub(super) fn trim_bounded(raw: &str, max_bytes: usize) -> &str {
+    let trimmed = raw.trim();
+    if trimmed.len() <= max_bytes {
+        return trimmed;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !trimmed.is_char_boundary(end) {
+        end -= 1;
+    }
+    trimmed[..end].trim_end()
+}
+
+pub(super) fn clean_push_name(raw: &str) -> &str {
+    let name = trim_bounded(raw, 256);
+    if name == "-" { "" } else { name }
+}
+
+pub(super) fn opposite_jid(jid: &Jid, raw: Option<&str>) -> Option<String> {
+    let parsed: Jid = raw?.trim().parse().ok()?;
+    let valid = (jid.is_pn() && parsed.is_lid()) || (jid.is_lid() && parsed.is_pn());
+    valid.then(|| parsed.to_non_ad_string())
+}
 
 #[derive(Default)]
 struct Batch {
@@ -41,33 +93,144 @@ impl Batch {
     ) -> HookResult {
         let source = &info.source;
         let chat = &source.chat;
-        if info.is_status_stanza
-            || !(chat.is_group() || chat.is_pn() || chat.is_lid())
-            || msg.is_view_once()
-            || whatsapp_rust::ScheduledMessage::from_message(msg).is_some()
+        let status = info.is_status_stanza || chat.is_status_broadcast();
+        if (status && (source.is_from_me || !(source.sender.is_lid() || source.sender.is_pn())))
+            || !(status || chat.is_group() || chat.is_pn() || chat.is_lid())
+            || (status && msg.is_view_once())
         {
             return Ok(());
         }
+        // Say that it exists. Its content stays on the phone.
+        if msg.is_view_once() {
+            return self.push_notice(info, alias, "view_once");
+        }
+        if whatsapp_rust::ScheduledMessage::from_message(msg).is_some() {
+            return self.push_notice(info, alias, "scheduled");
+        }
         let base = msg.get_base_message();
+        let time = info.timestamp.as_millis();
+        if !status {
+            if let Some(r) = base.reaction_message.as_option() {
+                let target_id = r
+                    .key
+                    .as_option()
+                    .and_then(|k| k.id.as_deref())
+                    .unwrap_or_default();
+                let emoji = r.text.as_deref().unwrap_or_default();
+                let ts = r.sender_timestamp_ms.filter(|&t| t > 0).unwrap_or(time);
+                if !target_id.is_empty() && emoji.len() <= 64 && !emoji.contains('\n') && ts > 0 {
+                    let reactor = if source.is_from_me {
+                        String::new()
+                    } else {
+                        source.sender.to_non_ad_string()
+                    };
+                    self.reaction(ReactionFrame {
+                        chat,
+                        alias,
+                        target_id,
+                        reactor: &reactor,
+                        emoji,
+                        from_me: source.is_from_me,
+                        at: ts,
+                    })?;
+                }
+                return Ok(());
+            }
+            if let Some(p) = base.pin_in_chat_message.as_option() {
+                use whatsapp_rust::waproto::whatsapp::message::pin_in_chat_message::Type as PinType;
+                let target_id = p
+                    .key
+                    .as_option()
+                    .and_then(|k| k.id.as_deref())
+                    .unwrap_or_default();
+                let ts = p.sender_timestamp_ms.filter(|&t| t > 0).unwrap_or(time);
+                if !target_id.is_empty() && ts > 0 {
+                    match p.r#type {
+                        Some(PinType::PinForAll) => {
+                            let dur_secs = msg
+                                .message_context_info
+                                .as_option()
+                                .and_then(|c| c.message_add_on_duration_in_secs)
+                                .or_else(|| {
+                                    base.message_context_info
+                                        .as_option()
+                                        .and_then(|c| c.message_add_on_duration_in_secs)
+                                })
+                                .filter(|&s| s > 0)
+                                .unwrap_or(604_800);
+                            let until = ts.saturating_add(i64::from(dur_secs).saturating_mul(1000));
+                            self.pin_in_chat(chat, alias, target_id, true, ts, until)?;
+                        }
+                        Some(PinType::UnpinForAll) => {
+                            self.pin_in_chat(chat, alias, target_id, false, ts, 0)?;
+                        }
+                        _ => {}
+                    }
+                }
+                return Ok(());
+            }
+        }
+        if let Some(p) = base
+            .protocol_message
+            .as_option()
+            .filter(|p| p.r#type == Some(Type::EPHEMERAL_SETTING) && !status)
+        {
+            let seconds = p.ephemeral_expiration.unwrap_or_default().to_string();
+            return self.meta(chat, alias, records::TIMER, time, &seconds);
+        }
         let revoked = base
             .protocol_message
             .as_option()
             .filter(|m| m.r#type == Some(Type::REVOKE))
             .and_then(|m| m.key.as_option()?.id.as_deref());
-        let time = info.timestamp.as_millis();
         let expiry = timer
             .or_else(|| base.context_info()?.expiration)
-            .unwrap_or_default();
+            .filter(|t| *t > 0)
+            .unwrap_or(if msg.is_ephemeral() && revoked.is_none() {
+                records::FALLBACK_TIMER
+            } else {
+                0
+            });
         let expires_at = match expiry {
-            0 if msg.is_ephemeral() && revoked.is_none() => return Err("missing expiry".into()),
             0 => 0,
             seconds => time
                 .checked_add(i64::from(seconds) * 1000)
                 .ok_or("invalid expiry")?,
         };
-        let (kind, id, body) = if let Some(id) = revoked {
+        let edit = base
+            .protocol_message
+            .as_option()
+            .filter(|p| p.r#type == Some(Type::MESSAGE_EDIT))
+            .and_then(|p| {
+                Some((
+                    p.key.as_option()?.id.as_deref()?,
+                    p.edited_message
+                        .as_option()
+                        .and_then(|m| m.text_content().or_else(|| m.get_caption()))?,
+                ))
+            });
+        let plain = base
+            .text_content()
+            .filter(|t| !t.is_empty())
+            .or_else(|| records::business_text(base));
+        let notice = if plain.is_some() {
+            None
+        } else {
+            records::describe(base)
+        };
+        let (kind, id, body) = if status {
+            if let Some(id) = revoked {
+                (19, id.to_owned(), "")
+            } else if let Some(text) = base.text_content().filter(|s| !s.is_empty()) {
+                (18, info.id.to_string(), text)
+            } else {
+                return Ok(());
+            }
+        } else if let Some((id, text)) = edit {
+            (14, id.to_owned(), text)
+        } else if let Some(id) = revoked {
             (2, id.to_owned(), "")
-        } else if let Some(text) = base.text_content() {
+        } else if let Some(text) = plain.or(notice.as_deref()) {
             (u8::from(source.is_from_me), info.id.to_string(), text)
         } else {
             return Ok(());
@@ -75,8 +238,20 @@ impl Batch {
         if id.is_empty() || time <= 0 || self.count >= MAX_RECORDS {
             return Err("invalid inbound record".into());
         }
-        self.bytes.push(kind);
-        self.bytes.push(u8::from(chat.is_group()));
+        let quoted = base
+            .context_info()
+            .and_then(|ctx| ctx.stanza_id.as_deref())
+            .filter(|s| !s.is_empty() && kind <= 1);
+        let media = if kind <= 1 {
+            crate::media::attachment(base)
+        } else {
+            None
+        };
+        let code = if quoted.is_some() { kind + 20 } else { kind };
+        self.bytes
+            .push(if media.is_some() { code | 32 } else { code });
+        self.bytes
+            .push(records::message_flags(info, base, kind, notice.is_some()));
         self.bytes.extend(time.to_be_bytes());
         self.bytes.extend(expires_at.to_be_bytes());
         self.field(&chat.to_non_ad_string())?;
@@ -84,6 +259,137 @@ impl Batch {
         self.field(&id)?;
         self.field(&source.sender.to_non_ad_string())?;
         self.field(body)?;
+        if let Some(id) = quoted {
+            self.field(id)?;
+        }
+        if let Some(media) = media {
+            self.field(media.mime)?;
+            self.field(media.name)?;
+            self.field(media.caption)?;
+            self.bytes.extend(media.seconds.to_be_bytes());
+            self.bytes
+                .extend(u32::try_from(media.preview.len())?.to_be_bytes());
+            self.bytes.extend(media.preview);
+            self.bytes
+                .extend(u32::try_from(media.ticket.len())?.to_be_bytes());
+            self.bytes.extend(media.ticket);
+            if self.bytes.len() > MAX_BYTES {
+                return Err("batch too large".into());
+            }
+        }
+        self.count += 1;
+        Ok(())
+    }
+
+    pub(super) fn contact(&mut self, frame: ContactFrame<'_>) -> HookResult {
+        if !(frame.jid.is_pn() || frame.jid.is_lid()) || frame.flags == 0 {
+            return Ok(());
+        }
+        let saved = trim_bounded(frame.saved_name, 256);
+        let push = clean_push_name(frame.push_name);
+        let verified = trim_bounded(frame.verified_name, 256);
+        let mut flags = frame.flags
+            & (CONTACT_HAS_SAVED | CONTACT_IS_SAVED | CONTACT_HAS_PUSH | CONTACT_HAS_VERIFIED);
+        if (flags & CONTACT_HAS_PUSH) != 0 && push.is_empty() {
+            flags &= !CONTACT_HAS_PUSH;
+        }
+        if (flags & CONTACT_HAS_VERIFIED) != 0 && verified.is_empty() {
+            flags &= !CONTACT_HAS_VERIFIED;
+        }
+        if flags == 0 {
+            return Ok(());
+        }
+        if self.count >= MAX_RECORDS {
+            return Err("batch record limit reached".into());
+        }
+        let valid_alias = opposite_jid(frame.jid, Some(frame.alias)).unwrap_or_default();
+        self.bytes.extend([25, flags]);
+        self.bytes.extend(frame.at.max(0).to_be_bytes());
+        self.bytes.extend(0_i64.to_be_bytes());
+        self.field(&frame.jid.to_non_ad_string())?;
+        self.field(&valid_alias)?;
+        self.field(saved)?;
+        self.field(push)?;
+        self.field(verified)?;
+        self.count += 1;
+        Ok(())
+    }
+
+    pub(super) fn star(
+        &mut self,
+        chat: &Jid,
+        alias: &str,
+        id: &str,
+        starred: bool,
+        at: i64,
+    ) -> HookResult {
+        if !(chat.is_group() || chat.is_pn() || chat.is_lid()) || id.is_empty() {
+            return Ok(());
+        }
+        if self.count >= MAX_RECORDS {
+            return Err("batch record limit reached".into());
+        }
+        self.bytes.extend([26, u8::from(starred)]);
+        self.bytes.extend(at.max(0).to_be_bytes());
+        self.bytes.extend(0_i64.to_be_bytes());
+        self.field(&chat.to_non_ad_string())?;
+        self.field(alias)?;
+        self.field(id)?;
+        self.field("")?;
+        self.field("")?;
+        self.count += 1;
+        Ok(())
+    }
+
+    pub(super) fn reaction(&mut self, frame: ReactionFrame<'_>) -> HookResult {
+        if !(frame.chat.is_group() || frame.chat.is_pn() || frame.chat.is_lid())
+            || frame.target_id.is_empty()
+            || frame.emoji.len() > 64
+            || frame.emoji.contains('\n')
+            || frame.at <= 0
+        {
+            return Ok(());
+        }
+        if self.count >= MAX_RECORDS {
+            return Err("batch record limit reached".into());
+        }
+        let flags = u8::from(frame.chat.is_group()) | (u8::from(frame.from_me) << 1);
+        self.bytes.extend([27, flags]);
+        self.bytes.extend(frame.at.to_be_bytes());
+        self.bytes.extend(0_i64.to_be_bytes());
+        self.field(&frame.chat.to_non_ad_string())?;
+        self.field(frame.alias)?;
+        self.field(frame.target_id)?;
+        self.field(frame.reactor)?;
+        self.field(frame.emoji)?;
+        self.count += 1;
+        Ok(())
+    }
+
+    pub(super) fn pin_in_chat(
+        &mut self,
+        chat: &Jid,
+        alias: &str,
+        target_id: &str,
+        pinned: bool,
+        at: i64,
+        until: i64,
+    ) -> HookResult {
+        if !(chat.is_group() || chat.is_pn() || chat.is_lid()) || target_id.is_empty() || at <= 0 {
+            return Ok(());
+        }
+        if self.count >= MAX_RECORDS {
+            return Err("batch record limit reached".into());
+        }
+        self.bytes.extend([28, u8::from(pinned)]);
+        self.bytes.extend(at.to_be_bytes());
+        self.bytes
+            .extend(if pinned { until.max(at) } else { 0 }.to_be_bytes());
+        self.field(&chat.to_non_ad_string())?;
+        self.field(alias)?;
+        self.field(target_id)?;
+        self.field("")?;
+        self.field("")?;
         self.count += 1;
         Ok(())
     }
@@ -126,6 +432,13 @@ pub(crate) async fn alias(client: &Client, jid: &Jid) -> Option<String> {
     (reverse.phone_number == entry.phone_number && reverse.lid == entry.lid).then_some(other)
 }
 
+pub(super) async fn resolve_alias(client: &Client, jid: &Jid, known: Option<String>) -> String {
+    match known {
+        Some(alt) if !alt.is_empty() => alt,
+        _ => alias(client, jid).await.unwrap_or_default(),
+    }
+}
+
 #[derive(Clone)]
 pub struct Incoming(mpsc::Sender<Pending>);
 
@@ -145,20 +458,39 @@ impl Incoming {
                     vec![a.id.clone()],
                 )
             }
-            Event::Receipt(r) if !r.source.is_from_me => {
+            Event::Receipt(r) => {
+                let ids: Vec<String> = r.message_ids.iter().map(ToString::to_string).collect();
                 let level = match r.r#type {
+                    ReceiptType::ReadSelf if r.source.is_from_me => {
+                        // Receipts name every message read. The last one covers the rest.
+                        let alternate = alias(client, &r.source.chat).await.unwrap_or_default();
+                        let mut batch = Batch::default();
+                        for id in ids.iter().take(MAX_RECORDS as usize) {
+                            let at = r.timestamp.as_millis();
+                            let _ =
+                                batch.meta(&r.source.chat, &alternate, records::READ_SELF, at, id);
+                        }
+                        let _ = self.commit(batch).await;
+                        return;
+                    }
+                    _ if r.source.is_from_me => return,
                     ReceiptType::Delivered => 4,
-                    ReceiptType::Read => 5,
+                    ReceiptType::Read | ReceiptType::Played => 5,
                     _ => return,
                 };
-                // One group member's receipt cannot establish delivery to the entire group.
-                (
-                    &r.source.chat,
-                    if r.source.chat.is_group() { 3 } else { level },
-                    r.message_ids.iter().map(ToString::to_string).collect(),
-                )
+                if r.source.chat.is_group() {
+                    let at = r.timestamp.as_millis();
+                    let _ = self
+                        .member_receipts(client, &r.source, &ids, level == 5, at)
+                        .await;
+                    return;
+                }
+                (&r.source.chat, level, ids)
             }
-            _ => return,
+            _ => {
+                let _ = self.update(client, event).await;
+                return;
+            }
         };
         if !(chat.is_group() || chat.is_lid() || chat.is_pn()) {
             return;
@@ -208,16 +540,67 @@ impl Incoming {
 impl InboundDurabilityHook for Incoming {
     async fn on_messages(&self, client: Arc<Client>, messages: &[InboundMessage]) -> HookResult {
         let mut batch = Batch::default();
+        let mut seen_push: std::collections::HashSet<(String, String)> =
+            std::collections::HashSet::new();
         for item in messages {
             let alternate = alias(&client, &item.info.source.chat)
                 .await
                 .unwrap_or_default();
-            batch.push(
+            let mut row = Batch::default();
+            let encoded = row.push(
                 &item.info,
                 &item.message,
                 item.ephemeral_expiration,
                 &alternate,
-            )?;
+            );
+            if encoded.is_err() {
+                // One record that can't be encoded must not hold back its neighbours forever.
+                row = Batch::default();
+                row.push_notice(&item.info, &alternate, "unsupported")?;
+            }
+            if row.count > 0 {
+                if batch.count + row.count > MAX_RECORDS
+                    || batch.bytes.len() + row.bytes.len() > MAX_BYTES
+                {
+                    self.commit(std::mem::take(&mut batch)).await?;
+                }
+                batch.bytes.extend(row.bytes);
+                batch.count += row.count;
+            }
+            if !item.info.source.is_from_me {
+                let sender = &item.info.source.sender;
+                let push = clean_push_name(item.info.push_name.as_str());
+                if (sender.is_pn() || sender.is_lid()) && !push.is_empty() {
+                    let key = (sender.to_non_ad_string(), push.to_owned());
+                    if seen_push.insert(key) {
+                        let sender_alt = if sender.to_non_ad() == item.info.source.chat.to_non_ad()
+                        {
+                            alternate
+                        } else {
+                            alias(&client, sender).await.unwrap_or_default()
+                        };
+                        let mut contact_row = Batch::default();
+                        contact_row.contact(ContactFrame {
+                            jid: sender,
+                            alias: &sender_alt,
+                            flags: CONTACT_HAS_PUSH,
+                            at: item.info.timestamp.as_millis(),
+                            saved_name: "",
+                            push_name: push,
+                            verified_name: "",
+                        })?;
+                        if contact_row.count > 0 {
+                            if batch.count + contact_row.count > MAX_RECORDS
+                                || batch.bytes.len() + contact_row.bytes.len() > MAX_BYTES
+                            {
+                                self.commit(std::mem::take(&mut batch)).await?;
+                            }
+                            batch.bytes.extend(contact_row.bytes);
+                            batch.count += contact_row.count;
+                        }
+                    }
+                }
+            }
         }
         self.commit(batch).await
     }
@@ -242,10 +625,12 @@ async fn drain(mut rx: mpsc::Receiver<Pending>, sink: Arc<dyn Sink>) {
             replies.push(next.done);
         }
         let target = sink.clone();
-        let ok = matches!(
-            tokio::task::spawn_blocking(move || target.commit(&batch.encode())).await,
-            Ok(true)
-        );
+        let result = tokio::task::spawn_blocking(move || target.commit(&batch.encode())).await;
+        if result.is_err() {
+            sink.state(9, 0, "");
+            return; // Closing the channel rejects this batch and all waiting commits.
+        }
+        let ok = matches!(result, Ok(true));
         for reply in replies {
             // Cancellation drops the waiter. The Room commit can still have succeeded.
             let _ = reply.send(ok);

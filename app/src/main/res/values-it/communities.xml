@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_communities">Community</string>
+    <string name="community_info">Info community</string>
+    <string name="community_action_pin">Fissa community</string>
+    <string name="community_action_unpin">Rimuovi community fissata</string>
+    <string name="community_search_groups">Cerca gruppi…</string>
+    <string name="community_announcements">Annunci</string>
+    <string name="community_no_groups">Nessun gruppo in questa community</string>
+    <string name="community_no_groups_match">Nessun gruppo trovato</string>
+    <string name="communities_empty_title">Nessuna community</string>
+    <string name="communities_empty_body">Le tue community e i loro gruppi appariranno qui dopo la sincronizzazione.</string>
+    <plurals name="community_members_count">
+        <item quantity="one">%1$d membro</item>
+        <item quantity="many">%1$d membri</item>
+        <item quantity="other">%1$d membri</item>
+    </plurals>
+    <plurals name="community_groups_count">
+        <item quantity="one">%1$d gruppo</item>
+        <item quantity="many">%1$d gruppi</item>
+        <item quantity="other">%1$d gruppi</item>
+    </plurals>
+</resources>

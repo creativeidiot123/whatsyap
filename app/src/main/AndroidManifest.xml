@@ -1,333 +1,55 @@
-<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.CAMERA" />
-    <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
-    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
-    <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
-    <uses-permission android:name="android.permission.READ_CONTACTS" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <queries>
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="geo" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="https" />
-        </intent>
     </queries>
-
     <application
-        android:name=".WaBeastApp"
+        android:name=".WebApp"
         android:allowBackup="false"
-        android:enableOnBackInvokedCallback="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="@string/app_name"
+        android:label="WhatsYap"
         android:supportsRtl="true"
-        android:theme="@style/Theme.WaBeastClient">
-
-        <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:launchMode="singleTop"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <!-- WhatsApp links (#138). Not auto-verified: users turn them on under "Open by default". -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="https" />
-                <data android:scheme="http" />
-                <data android:host="wa.me" />
-                <data android:host="www.wa.me" />
-                <data android:host="whatsapp.com" />
-                <data android:host="www.whatsapp.com" />
-                <data android:host="api.whatsapp.com" />
-                <data android:host="chat.whatsapp.com" />
-                <data android:host="call.whatsapp.com" />
-                <data android:host="b.whatsapp.com" />
-                <data android:host="v.whatsapp.com" />
-                <data android:host="event.whatsapp.com" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="whatsapp" android:host="send" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="image/*" />
-                <data android:mimeType="video/*" />
-                <data android:mimeType="audio/*" />
-                <data android:mimeType="text/*" />
-                <data android:mimeType="application/*" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND_MULTIPLE" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="image/*" />
-                <data android:mimeType="video/*" />
-                <data android:mimeType="*/*" />
-            </intent-filter>
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <provider
+            android:name=".DocumentProvider"
+            android:authorities="${applicationId}.documents"
+            android:exported="false"
+            android:grantUriPermissions="true">
             <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
-        </activity>
-
-        <activity
-            android:name=".BubbleChatActivity"
-            android:exported="false"
-            android:allowEmbedded="true"
-            android:documentLaunchMode="always"
-            android:resizeableActivity="true"
-            android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.WaBeastClient" />
-
-        <service
-            android:name=".core.service.WaRealtimeService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="remoteMessaging" />
-
-        <activity
-            android:name=".ui.calling.CallActivity"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:supportsPictureInPicture="true"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
-            android:theme="@style/Theme.WaBeastClient" />
-
-        <service
-            android:name=".core.calling.CallForegroundService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="phoneCall|microphone|camera" />
-
-        <service
-            android:name=".core.service.SyncWatchdogJobService"
-            android:exported="false"
-            android:permission="android.permission.BIND_JOB_SERVICE" />
-
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/document_paths" />
+        </provider>
         <receiver
-            android:name=".core.update.UpdateInstallReceiver"
-            android:exported="false" />
-
-        <receiver
-            android:name=".core.service.NotificationActionReceiver"
-            android:exported="false" />
-
-        <receiver
-            android:name=".domain.scheduling.ScheduledMessageReceiver"
-            android:exported="false" />
-
-        <receiver
-            android:name=".core.slots.MainAccountSyncReceiver"
-            android:exported="false" />
-
-        <receiver
-            android:name=".core.service.BootReceiver"
-            android:enabled="true"
-            android:exported="true">
+            android:name=".RestoreAccounts"
+            android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
-
-        <!-- Unified inbox: each extra linked account runs the normal single-account components in
-             its own process (see ProcessSlot). One identical set per slot. -->
+        <receiver
+            android:name=".AlertActions"
+            android:exported="false" />
         <service
-            android:name=".core.slots.SlotRealtimeService1"
-            android:enabled="true"
+            android:name=".WebService"
             android:exported="false"
-            android:process=":acct1"
             android:foregroundServiceType="remoteMessaging" />
         <activity
-            android:name=".core.slots.SlotMainActivity1"
-            android:exported="false"
-            android:process=":acct1"
-            android:launchMode="singleTop"
-            android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name=".core.slots.SlotBubbleChatActivity1"
-            android:exported="false"
-            android:process=":acct1"
-            android:allowEmbedded="true"
-            android:documentLaunchMode="always"
-            android:resizeableActivity="true"
-            android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.WaBeastClient" />
-        <activity
-            android:name=".core.slots.SlotCallActivity1"
-            android:exported="false"
-            android:process=":acct1"
-            android:launchMode="singleTop"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:supportsPictureInPicture="true"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
-            android:theme="@style/Theme.WaBeastClient" />
-        <service
-            android:name=".core.slots.SlotCallForegroundService1"
-            android:enabled="true"
-            android:exported="false"
-            android:process=":acct1"
-            android:foregroundServiceType="phoneCall|microphone|camera" />
-        <receiver
-            android:name=".core.slots.SlotNotificationActionReceiver1"
-            android:exported="false"
-            android:process=":acct1" />
-        <receiver
-            android:name=".core.slots.SlotScheduledMessageReceiver1"
-            android:exported="false"
-            android:process=":acct1" />
-        <receiver
-            android:name=".core.slots.SlotControlReceiver1"
-            android:exported="false"
-            android:process=":acct1" />
-        <service
-            android:name=".core.slots.SlotRealtimeService2"
-            android:enabled="true"
-            android:exported="false"
-            android:process=":acct2"
-            android:foregroundServiceType="remoteMessaging" />
-        <activity
-            android:name=".core.slots.SlotMainActivity2"
-            android:exported="false"
-            android:process=":acct2"
-            android:launchMode="singleTop"
-            android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name=".core.slots.SlotBubbleChatActivity2"
-            android:exported="false"
-            android:process=":acct2"
-            android:allowEmbedded="true"
-            android:documentLaunchMode="always"
-            android:resizeableActivity="true"
-            android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.WaBeastClient" />
-        <activity
-            android:name=".core.slots.SlotCallActivity2"
-            android:exported="false"
-            android:process=":acct2"
-            android:launchMode="singleTop"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:supportsPictureInPicture="true"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
-            android:theme="@style/Theme.WaBeastClient" />
-        <service
-            android:name=".core.slots.SlotCallForegroundService2"
-            android:enabled="true"
-            android:exported="false"
-            android:process=":acct2"
-            android:foregroundServiceType="phoneCall|microphone|camera" />
-        <receiver
-            android:name=".core.slots.SlotNotificationActionReceiver2"
-            android:exported="false"
-            android:process=":acct2" />
-        <receiver
-            android:name=".core.slots.SlotScheduledMessageReceiver2"
-            android:exported="false"
-            android:process=":acct2" />
-        <receiver
-            android:name=".core.slots.SlotControlReceiver2"
-            android:exported="false"
-            android:process=":acct2" />
-        <service
-            android:name=".core.slots.SlotRealtimeService3"
-            android:enabled="true"
-            android:exported="false"
-            android:process=":acct3"
-            android:foregroundServiceType="remoteMessaging" />
-        <activity
-            android:name=".core.slots.SlotMainActivity3"
-            android:exported="false"
-            android:process=":acct3"
-            android:launchMode="singleTop"
-            android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name=".core.slots.SlotBubbleChatActivity3"
-            android:exported="false"
-            android:process=":acct3"
-            android:allowEmbedded="true"
-            android:documentLaunchMode="always"
-            android:resizeableActivity="true"
-            android:windowSoftInputMode="adjustResize"
-            android:theme="@style/Theme.WaBeastClient" />
-        <activity
-            android:name=".core.slots.SlotCallActivity3"
-            android:exported="false"
-            android:process=":acct3"
-            android:launchMode="singleTop"
-            android:showWhenLocked="true"
-            android:turnScreenOn="true"
-            android:supportsPictureInPicture="true"
-            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
-            android:theme="@style/Theme.WaBeastClient" />
-        <service
-            android:name=".core.slots.SlotCallForegroundService3"
-            android:enabled="true"
-            android:exported="false"
-            android:process=":acct3"
-            android:foregroundServiceType="phoneCall|microphone|camera" />
-        <receiver
-            android:name=".core.slots.SlotNotificationActionReceiver3"
-            android:exported="false"
-            android:process=":acct3" />
-        <receiver
-            android:name=".core.slots.SlotScheduledMessageReceiver3"
-            android:exported="false"
-            android:process=":acct3" />
-        <receiver
-            android:name=".core.slots.SlotControlReceiver3"
-            android:exported="false"
-            android:process=":acct3" />
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 </manifest>

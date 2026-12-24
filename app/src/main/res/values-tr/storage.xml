@@ -1,0 +1,25 @@
+<resources>
+    <string name="storage_title">Depolama ve veriler</string>
+    <string name="storage_manage">Depolamayı yönet</string>
+    <string name="storage_cached">İndirilen medya</string>
+    <string name="storage_wifi">Wi-Fi ile otomatik indir</string>
+    <string name="storage_mobile">Mobil veride indirmek için dokun.</string>
+    <string name="storage_limit">Otomatik indirme sınırı</string>
+    <string name="storage_limit_info">Tüm hesaplar için geçerlidir. Sınıra ulaştığında dokunarak indirmeye devam edebilirsin.</string>
+    <string name="storage_paused">Otomatik indirmeler duraklatıldı</string>
+    <string name="storage_clear">İndirilen medyayı temizle</string>
+    <string name="storage_confirm">Tüm hesapların geçici indirmeleri silinsin mi? Mesajlar, giden dosyalar ve kaydedilen kopyalar kalır. Eski dosyalar tekrar indirilemeyebilir.</string>
+    <string name="storage_confirm_chat">Yalnızca bu sohbetin geçici indirmeleri silinsin mi? Eski dosyalar tekrar indirilemeyebilir.</string>
+    <string name="storage_private">İndirilenler WhatsYap içinde kalır, galeride görünmez. Bir dosyayı saklamak için bir kopyasını kaydet.</string>
+    <string name="storage_default">Varsayılanı kullan (%1$d)</string>
+    <string name="storage_default_info">İndirilenlerin kaç gün tutulacağını seç. Özel ayarı olan sohbetler etkilenmez.</string>
+    <string name="storage_shorter">Saklama süresi %1$d güne indirilsin mi? Eski indirmeler hemen silinebilir. Kaydedilen kopyalar kalır.</string>
+    <string name="storage_in_use">Bazı dosyalar kullanımda veya silinemedi.</string>
+    <string name="storage_other">Diğer indirmeler</string>
+    <string name="storage_mb">%1$d MB</string>
+    <string name="storage_gb">%1$d GB</string>
+    <string name="storage_download">İndir</string>
+    <string name="storage_queued">Sırada</string>
+    <string name="storage_verify">Dosya doğrulanıyor</string>
+    <string name="storage_progress">%%%1$d</string>
+</resources>

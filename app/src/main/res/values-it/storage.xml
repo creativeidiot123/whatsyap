@@ -1,0 +1,25 @@
+<resources>
+    <string name="storage_title">Spazio e dati</string>
+    <string name="storage_manage">Gestisci spazio</string>
+    <string name="storage_cached">Media scaricati</string>
+    <string name="storage_wifi">Download automatico tramite Wi-Fi</string>
+    <string name="storage_mobile">Con i dati mobili, tocca per scaricare.</string>
+    <string name="storage_limit">Limite download automatici</string>
+    <string name="storage_limit_info">Vale per tutti gli account. Raggiunto il limite, puoi ancora toccare per scaricare.</string>
+    <string name="storage_paused">Download automatici in pausa</string>
+    <string name="storage_clear">Elimina i media scaricati</string>
+    <string name="storage_confirm">Eliminare i download temporanei di tutti gli account? Messaggi, file in uscita e copie salvate rimangono. I file più vecchi potrebbero non essere più disponibili.</string>
+    <string name="storage_confirm_chat">Eliminare i download temporanei solo per questa chat? I file più vecchi potrebbero non essere più disponibili.</string>
+    <string name="storage_private">I download restano in WhatsYap e non appaiono nella galleria. Scegli Salva una copia per conservare un file.</string>
+    <string name="storage_default">Usa valore predefinito (%1$d)</string>
+    <string name="storage_default_info">Scegli per quanti giorni conservare i download. Le chat con impostazioni proprie non cambiano.</string>
+    <string name="storage_shorter">Ridurre i giorni a %1$d? I download più vecchi potrebbero essere rimossi subito. Le copie salvate rimangono.</string>
+    <string name="storage_in_use">Alcuni file sono in uso o non sono stati eliminati.</string>
+    <string name="storage_other">Altri download</string>
+    <string name="storage_mb">%1$d MB</string>
+    <string name="storage_gb">%1$d GB</string>
+    <string name="storage_download">Scarica</string>
+    <string name="storage_queued">In coda</string>
+    <string name="storage_verify">Verifica del file</string>
+    <string name="storage_progress">%1$d%%</string>
+</resources>

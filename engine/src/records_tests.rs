@@ -1,0 +1,190 @@
+use super::*;
+use whatsapp_rust::prelude::MessageBuilderExt;
+use whatsapp_rust::wacore::time::from_millis;
+use whatsapp_rust::waproto::protobuf::MessageField;
+use whatsapp_rust::waproto::whatsapp::{ContextInfo, MessageKey, message as wa};
+
+fn info() -> MessageInfo {
+    let mut info = MessageInfo::default();
+    info.source.chat = "123@g.us".parse().unwrap();
+    info.source.sender = "456@s.whatsapp.net".parse().unwrap();
+    info.timestamp = from_millis(1000).unwrap();
+    info.id = "x".into();
+    info
+}
+
+/// Kind, flags, expiry and text fields of a single plain record.
+fn read(batch: &Batch) -> (u8, u8, i64, Vec<String>) {
+    assert_eq!(batch.count, 1);
+    let expiry = i64::from_be_bytes(batch.bytes[10..18].try_into().unwrap());
+    let (mut rest, mut fields) = (&batch.bytes[18..], Vec::new());
+    while let Some((len, tail)) = rest.split_first_chunk::<4>() {
+        let (value, next) = tail.split_at(u32::from_be_bytes(*len) as usize);
+        fields.push(String::from_utf8(value.to_vec()).unwrap());
+        rest = next;
+    }
+    (batch.bytes[0], batch.bytes[1], expiry, fields)
+}
+
+fn encode(info: &MessageInfo, msg: &Message) -> (u8, u8, i64, Vec<String>) {
+    let mut batch = Batch::default();
+    batch.push(info, msg, None, "").unwrap();
+    read(&batch)
+}
+
+fn revoke() -> Message {
+    let mut protocol = wa::ProtocolMessage::default();
+    protocol.r#type = Some(Type::REVOKE);
+    let mut key = MessageKey::default();
+    key.id = Some("target".into());
+    protocol.key = MessageField::some(key);
+    let mut msg = Message::default();
+    msg.protocol_message = MessageField::some(protocol);
+    msg
+}
+
+fn wrapped(inner: Message) -> Message {
+    let mut shell = wa::FutureProofMessage::default();
+    shell.message = MessageField::some(inner);
+    let mut msg = Message::default();
+    msg.ephemeral_message = MessageField::some(shell);
+    msg
+}
+
+#[test]
+fn a_revoke_says_who_sent_it_and_whether_an_admin_did() {
+    let mut who = info();
+    let (kind, flags, _, fields) = encode(&who, &revoke());
+    assert_eq!((kind, flags), (2, GROUP));
+    assert_eq!(fields[3], "456@s.whatsapp.net");
+    who.edit = EditAttribute::AdminRevoke;
+    assert_eq!(encode(&who, &revoke()).1, GROUP | ADMIN);
+    // There are no admins in a direct chat, whatever the stanza claims.
+    who.source.chat = "456@s.whatsapp.net".parse().unwrap();
+    assert_eq!(encode(&who, &revoke()).1, 0);
+    who.source.is_from_me = true;
+    assert_eq!(encode(&who, &revoke()).1, MINE);
+}
+
+#[test]
+fn an_edited_caption_is_an_edit_too() {
+    let mut photo = wa::ImageMessage::default();
+    photo.caption = Some("new caption".into());
+    let mut edited = Message::default();
+    edited.image_message = MessageField::some(photo);
+    let mut msg = revoke();
+    let protocol = msg.protocol_message.as_option_mut().unwrap();
+    protocol.r#type = Some(Type::MESSAGE_EDIT);
+    protocol.edited_message = MessageField::some(edited);
+    let (kind, _, _, fields) = encode(&info(), &msg);
+    assert_eq!((kind, fields[4].as_str()), (14, "new caption"));
+}
+
+#[test]
+fn a_missing_timer_never_blocks_the_batch_or_keeps_the_message() {
+    let (kind, _, expiry, _) = encode(&info(), &wrapped(Message::text("brief")));
+    assert_eq!(kind, 0);
+    assert_eq!(expiry, 1000 + i64::from(FALLBACK_TIMER) * 1000);
+}
+
+#[test]
+fn content_that_stays_on_the_phone_is_still_announced() {
+    let mut inner = wa::FutureProofMessage::default();
+    inner.message = MessageField::some(Message::text("secret"));
+    let mut once = Message::default();
+    once.view_once_message = MessageField::some(inner);
+    let (kind, flags, _, fields) = encode(&info(), &once);
+    assert_eq!((kind, flags), (0, GROUP | NOTICE));
+    assert_eq!(fields[4], "view_once");
+}
+
+#[test]
+fn notices_keep_their_values_on_separate_lines() {
+    let mut poll = wa::PollCreationMessage::default();
+    poll.name = Some("Lunch\nor dinner?".into());
+    let mut option = wa::poll_creation_message::Option::default();
+    option.option_name = Some("Pizza".into());
+    poll.options = vec![option];
+    let mut msg = Message::default();
+    msg.poll_creation_message_v5 = MessageField::some(poll);
+    let (_, flags, _, fields) = encode(&info(), &msg);
+    assert_eq!(flags, GROUP | NOTICE);
+    assert_eq!(fields[4], "poll\nLunch or dinner?\nPizza");
+    // Key distribution and other plumbing stays invisible.
+    assert!(describe(&Message::default()).is_none());
+}
+
+#[test]
+fn forwarded_text_keeps_its_score_and_typed_text_is_never_a_notice() {
+    let mut context = ContextInfo::default();
+    context.is_forwarded = Some(true);
+    let once = Message::text_with_context("view_once", context.clone());
+    assert_eq!(encode(&info(), &once).1, GROUP | 1 << FORWARD_SHIFT);
+    context.forwarding_score = Some(900);
+    let often = Message::text_with_context("hi", context);
+    assert_eq!(encode(&info(), &often).1 >> FORWARD_SHIFT, 31);
+}
+
+#[test]
+fn a_timer_change_updates_the_chat_instead_of_vanishing() {
+    let mut protocol = wa::ProtocolMessage::default();
+    protocol.r#type = Some(Type::EPHEMERAL_SETTING);
+    protocol.ephemeral_expiration = Some(86_400);
+    let mut msg = Message::default();
+    msg.protocol_message = MessageField::some(protocol);
+    let (kind, _, _, fields) = encode(&info(), &msg);
+    assert_eq!((kind, fields[2].as_str()), (TIMER, "86400"));
+}
+
+#[test]
+fn group_changes_name_the_people_and_tell_leaving_from_removal() {
+    let ada: Jid = "1@lid".parse().unwrap();
+    let person = GroupParticipantInfo::builder().jid(ada.clone()).build();
+    let update = |actor: Option<Jid>, action: Action| {
+        GroupUpdate::builder()
+            .group_jid("123@g.us".parse().unwrap())
+            .maybe_participant(actor)
+            .timestamp(from_millis(1000).unwrap())
+            .is_lid_addressing_mode(true)
+            .action(Box::new(action))
+            .build()
+    };
+    let removed = || Action::remove().participants(vec![person.clone()]).build();
+    assert_eq!(
+        group_notice(&update(Some(ada.clone()), removed())).unwrap(),
+        "group_leave\n1@lid\n1"
+    );
+    assert_eq!(
+        group_notice(&update(Some("2@lid".parse().unwrap()), removed())).unwrap(),
+        "group_remove\n1@lid\n1"
+    );
+    assert!(group_notice(&update(None, Action::RevokeInvite)).is_none());
+}
+
+#[tokio::test]
+async fn one_group_change_becomes_one_setting_and_one_line() {
+    struct Keep(std::sync::Mutex<Vec<Vec<u8>>>);
+    impl Sink for Keep {
+        fn state(&self, _: i32, _: i64, _: &str) {}
+        fn commit(&self, data: &[u8]) -> bool {
+            self.0.lock().unwrap().push(data.to_vec());
+            true
+        }
+    }
+    let sink = Arc::new(Keep(Default::default()));
+    let (incoming, worker) = Incoming::start(sink.clone());
+    let update = GroupUpdate::builder()
+        .group_jid("123@g.us".parse().unwrap())
+        .notification_id("n1".into())
+        .timestamp(from_millis(1000).unwrap())
+        .is_lid_addressing_mode(false)
+        .action(Box::new(Action::ephemeral().expiration(86_400).build()))
+        .build();
+    incoming.group_update(&update).await.unwrap();
+    drop(incoming);
+    worker.await.unwrap();
+    let batches = sink.0.lock().unwrap();
+    assert_eq!(&batches[0][4..8], &2u32.to_be_bytes());
+    assert_eq!(batches[0][8], TIMER);
+    assert!(batches[0].windows(11).any(|w| w == b"notice-n1-0"));
+}

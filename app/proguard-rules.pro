@@ -1,10 +1,16 @@
-# Keep Rust JNI bridge & native VoIP media pipeline entrypoints
--keep class com.wa.bridge.whatsbridge.** { *; }
--dontwarn com.wa.bridge.**
--keepclasseswithmembers class com.wa.beastclient.core.calling.NativeVoipAudioPipeline { *; }
--keepclasseswithmembers class com.wa.beastclient.core.calling.NativeVoipVideoPipeline { *; }
+# Keep Rust JNI entry points and native-to-Kotlin callbacks in libwhatsyap_web.so
+-keep class com.ankit.whatsyap.WebNative { *; }
+-keep class com.ankit.whatsyap.WebCallbacks {
+    void update(int, long, java.lang.String);
+    boolean commit(byte[]);
+}
+-keep class com.ankit.whatsyap.MediaClaim {
+    boolean active();
+    boolean progress(long);
+    boolean claim();
+}
 
-# Keep Room database & entities
+# Keep Room database, migrations, and entities
 -keep class * extends androidx.room.RoomDatabase
 -keep @androidx.room.Entity class *
 -keepclassmembers class * {
@@ -12,21 +18,4 @@
     @androidx.room.Insert <methods>;
     @androidx.room.Update <methods>;
     @androidx.room.Delete <methods>;
-}
-
-# Keep Kotlinx Serialization
--keepattributes *Annotation*, InnerClasses
--dontnote kotlinx.serialization.AnnotationsKt
--keepclassmembers class kotlinx.serialization.json.** {
-    *** Companion;
-}
--keepclasseswithmembers class kotlinx.serialization.json.** {
-    kotlinx.serialization.KSerializer serializer(...);
-}
--keep,includedescriptorclasses class com.wa.beastclient.**$$serializer { *; }
--keepclassmembers class com.wa.beastclient.** {
-    *** Companion;
-}
--keepclasseswithmembers class com.wa.beastclient.** {
-    kotlinx.serialization.KSerializer serializer(...);
 }

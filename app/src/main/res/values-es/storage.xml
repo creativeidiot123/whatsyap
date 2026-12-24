@@ -1,0 +1,25 @@
+<resources>
+    <string name="storage_title">Almacenamiento y datos</string>
+    <string name="storage_manage">Administrar almacenamiento</string>
+    <string name="storage_cached">Archivos descargados</string>
+    <string name="storage_wifi">Descarga automática con Wi-Fi</string>
+    <string name="storage_mobile">Con datos móviles, toca para descargar.</string>
+    <string name="storage_limit">Límite de descarga automática</string>
+    <string name="storage_limit_info">Se aplica a todas las cuentas. Al alcanzar el límite, puedes seguir tocando para descargar.</string>
+    <string name="storage_paused">Descargas automáticas en pausa</string>
+    <string name="storage_clear">Borrar descargas</string>
+    <string name="storage_confirm">¿Borrar descargas temporales de todas las cuentas? Se conservarán los mensajes, los archivos salientes y las copias guardadas. Algunos archivos antiguos podrían no estar disponibles.</string>
+    <string name="storage_confirm_chat">¿Borrar solo las descargas temporales de este chat? Algunos archivos antiguos podrían no estar disponibles.</string>
+    <string name="storage_private">Las descargas se quedan en WhatsYap y no aparecen en la galería. Elige Guardar una copia para conservar un archivo.</string>
+    <string name="storage_default">Usar valor predeterminado (%1$d)</string>
+    <string name="storage_default_info">Elige cuántos días conservar las descargas. Los chats personalizados no cambiarán.</string>
+    <string name="storage_shorter">¿Reducir los días de conservación a %1$d? Las descargas antiguas podrían borrarse ahora. Las copias guardadas se conservarán.</string>
+    <string name="storage_in_use">Algunos archivos están en uso o no se pudieron borrar.</string>
+    <string name="storage_other">Otras descargas</string>
+    <string name="storage_mb">%1$d MB</string>
+    <string name="storage_gb">%1$d GB</string>
+    <string name="storage_download">Descargar</string>
+    <string name="storage_queued">En cola</string>
+    <string name="storage_verify">Verificando archivo</string>
+    <string name="storage_progress">%1$d%%</string>
+</resources>

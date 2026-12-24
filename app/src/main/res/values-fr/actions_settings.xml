@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general">Paramètres de l’application</string>
+    <string name="settings_appearance">Apparence</string>
+    <string name="settings_theme_system">Thème du système</string>
+    <string name="settings_theme_light">Clair</string>
+    <string name="settings_theme_amoled">Noir AMOLED</string>
+    <string name="settings_theme_noir_gold">Sombre</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_on">Autorisées · Gérer dans les paramètres Android</string>
+    <string name="settings_notifications_off">Bloquées · Appuyer pour activer</string>
+    <string name="settings_language">Langue de l’application</string>
+    <string name="settings_haptics">Retour tactile</string>
+    <string name="settings_haptics_desc">Légères vibrations sur les boutons et filtres</string>
+    <string name="settings_open_whatsapp">Ouvrir WhatsApp officiel</string>
+    <string name="settings_open_whatsapp_desc">Passer à l’application officielle pour les appels ou les réglages du compte</string>
+    <string name="settings_about">À propos de WhatsYap</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_about_body">Client WhatsApp non officiel conçu avec Material 3. Associer une application non officielle comporte un risque de restriction du compte.</string>
+
+    <string name="account_filter_only">Afficher uniquement ce compte</string>
+    <string name="account_show_all">Afficher tous les comptes</string>
+    <string name="account_reconnect">Reconnecter</string>
+    <string name="account_options">Options du compte</string>
+
+    <string name="chat_action_mute">Mettre en sourdine</string>
+    <string name="chat_action_unmute">Réactiver les notifications</string>
+    <string name="chat_mute_8h">8 heures</string>
+    <string name="chat_mute_1w">1 semaine</string>
+    <string name="chat_mute_always">Toujours</string>
+    <string name="chat_action_archive">Archiver la discussion</string>
+    <string name="chat_action_unarchive">Désarchiver la discussion</string>
+    <string name="chat_action_mark_read">Marquer comme lu</string>
+    <string name="chat_action_mark_unread">Marquer comme non lu</string>
+    <string name="chat_action_clear">Effacer la discussion</string>
+    <string name="chat_action_clear_confirm">Effacer les messages de cette discussion ? Cette action se synchronise aussi sur vos autres appareils.</string>
+    <string name="chat_action_delete">Supprimer la discussion</string>
+    <string name="chat_action_delete_confirm">Supprimer cette discussion et ses messages ? Cette action se synchronise aussi sur vos autres appareils.</string>
+    <string name="chat_info">Infos de la discussion</string>
+    <string name="chat_video_call">Appel vidéo</string>
+    <string name="chat_muted_label">En sourdine</string>
+
+    <string name="inbox_mark_all_read">Tout marquer comme lu</string>
+    <string name="inbox_archived">Discussions archivées</string>
+    <string name="inbox_selected_count">%1$d sélectionnés</string>
+
+    <string name="message_action_edit">Modifier</string>
+    <string name="message_edit_title">Modifier le message</string>
+    <string name="message_edit_save">Enregistrer</string>
+    <string name="message_action_forward">Transférer</string>
+    <string name="message_forward_title">Transférer à…</string>
+    <string name="message_forward_send_count">Envoyer (%1$d)</string>
+    <string name="message_action_star">Important</string>
+    <string name="message_action_unstar">Retirer des importants</string>
+    <string name="message_action_pin">Épingler</string>
+    <string name="message_action_unpin">Désépingler</string>
+    <string name="message_action_react">Réagir</string>
+    <string name="message_pin_title">Choisir la durée d\'épinglage</string>
+    <string name="message_pin_24h">24 heures</string>
+    <string name="message_pin_7d">7 jours</string>
+    <string name="message_pin_30d">30 jours</string>
+    <string name="message_info_starred">Important</string>
+    <string name="message_action_share">Partager</string>
+    <string name="message_action_info">Infos du message</string>
+    <string name="message_action_delete">Supprimer</string>
+    <string name="message_delete_title">Supprimer le message ?</string>
+    <plurals name="message_delete_title_many">
+        <item quantity="one">Supprimer %1$d message ?</item>
+        <item quantity="many">Supprimer %1$d messages ?</item>
+        <item quantity="other">Supprimer %1$d messages ?</item>
+    </plurals>
+    <string name="message_delete_for_me">Supprimer pour moi</string>
+    <string name="message_delete_for_everyone">Supprimer pour tout le monde</string>
+    <string name="message_info_sender">De</string>
+    <string name="message_info_time">Heure</string>
+    <string name="message_info_status">Statut</string>
+    <string name="message_info_account">Compte</string>
+    <string name="message_status_incoming">Reçu</string>
+    <string name="message_status_pending">Envoi</string>
+    <string name="message_status_unconfirmed">En attente de confirmation</string>
+    <string name="message_status_sent">Envoyé</string>
+    <string name="message_status_failed">Échec</string>
+    <string name="message_status_delivered">Distribué</string>
+    <string name="message_status_read">Lu</string>
+
+    <string name="status_mute_author">Masquer les statuts</string>
+    <string name="status_copy_text">Copier le texte</string>
+    <string name="community_menu">Menu de la communauté</string>
+    <string name="media_info">Détails</string>
+</resources>

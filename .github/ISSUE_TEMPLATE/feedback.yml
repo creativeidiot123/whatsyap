@@ -1,5 +1,5 @@
 name: Feedback
-description: Share feedback on how Wupp looks, feels, or performs
+description: Share feedback on how WhatsYap looks, feels, or performs
 title: "[Feedback] "
 labels: ["feedback"]
 body:
@@ -14,7 +14,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Wupp version
+      label: WhatsYap version
       placeholder: v1.0.0
     validations:
       required: false

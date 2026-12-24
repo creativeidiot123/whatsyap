@@ -1,0 +1,14 @@
+<resources>
+    <string name="edit_account">Edit account</string>
+    <string name="account_name">Account name</string>
+    <string name="account_color">Inbox color</string>
+    <string name="account_auto">Automatic</string>
+    <string name="account_none">No color</string>
+    <string name="account_custom">Custom color</string>
+    <string name="account_swatch">Color #%1$s</string>
+    <string name="account_hex_error">Enter six digits using 0–9 and A–F.</string>
+    <string name="account_save">Save</string>
+    <string name="account_cancel">Cancel</string>
+    <string name="account_all">All accounts</string>
+    <string name="account_loading">Loading…</string>
+</resources>

@@ -47,8 +47,8 @@ jobs:
         id: so-cache
         uses: actions/cache/restore@v6
         with:
-          path: app/src/main/jniLibs/${{ inputs.abi }}/libwhatsbridge_rs.so
-          key: so-${{ inputs.abi }}-${{ runner.os }}-ndk27-${{ hashFiles('rustbridge/**') }}
+          path: app/src/main/jniLibs/${{ inputs.abi }}/libwhatsyap_web.so
+          key: so-whatsyap-${{ inputs.abi }}-${{ runner.os }}-ndk27-${{ hashFiles('engine/**') }}
           lookup-only: ${{ !inputs.upload }}
 
       - if: steps.so-cache.outputs.cache-hit != 'true'
@@ -59,8 +59,8 @@ jobs:
       - if: steps.so-cache.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: rustbridge
-          prefix-key: so-${{ inputs.abi }}-v1
+          workspaces: engine
+          prefix-key: so-whatsyap-${{ inputs.abi }}
           save-if: ${{ inputs.save-cache }}
 
       - if: steps.so-cache.outputs.cache-hit != 'true'
@@ -72,19 +72,19 @@ jobs:
         if: steps.so-cache.outputs.cache-hit != 'true'
         run: sdkmanager "ndk;27.0.12077973"
 
-      - name: Build libwhatsbridge_rs.so
+      - name: Build libwhatsyap_web.so
         if: steps.so-cache.outputs.cache-hit != 'true'
         env:
           ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
           ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.0.12077973
-          WUPP_RUST_ABIS: ${{ inputs.abi }}
-        run: bash rustbridge/build-android.sh
+          WHATSYAP_RUST_ABIS: ${{ inputs.abi }}
+        run: bash engine/build-android.sh
 
       - name: Verify 16 KB ELF alignment (64-bit ABIs)
         if: (inputs.abi == 'arm64-v8a' || inputs.abi == 'x86_64') && (steps.so-cache.outputs.cache-hit != 'true' || inputs.upload)
         run: |
           set -euo pipefail
-          SO="app/src/main/jniLibs/${{ inputs.abi }}/libwhatsbridge_rs.so"
+          SO="app/src/main/jniLibs/${{ inputs.abi }}/libwhatsyap_web.so"
           ALIGNS="$(readelf -lW "$SO" | awk '$1 == "LOAD" { print $NF }')"
           test -n "$ALIGNS"
           for a in $ALIGNS; do
@@ -99,7 +99,7 @@ jobs:
         if: steps.so-cache.outputs.cache-hit != 'true' && inputs.save-cache
         uses: actions/cache/save@v6
         with:
-          path: app/src/main/jniLibs/${{ inputs.abi }}/libwhatsbridge_rs.so
+          path: app/src/main/jniLibs/${{ inputs.abi }}/libwhatsyap_web.so
           key: ${{ steps.so-cache.outputs.cache-primary-key }}
 
       - name: Upload Rust library
@@ -107,6 +107,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: rust-so-${{ inputs.abi }}
-          path: app/src/main/jniLibs/${{ inputs.abi }}/libwhatsbridge_rs.so
+          path: app/src/main/jniLibs/${{ inputs.abi }}/libwhatsyap_web.so
           if-no-files-found: error
           retention-days: 1

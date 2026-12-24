@@ -7,7 +7,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Wupp version
+      label: WhatsYap version
       description: Example - v0.3.8-pre.4
       placeholder: v0.3.8-pre.4
     validations:

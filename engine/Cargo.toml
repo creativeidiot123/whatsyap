@@ -1,5 +1,5 @@
 [package]
-name = "wupp_web"
+name = "whatsyap_web"
 version = "0.1.0"
 edition = "2024"
 publish = false
@@ -13,4 +13,4 @@ async-trait = "0.1"
 jni = "0.21"
 ring = "0.17"
 tokio = { version = "1.50", features = ["rt-multi-thread", "sync", "time", "macros", "net"] }
-whatsapp-rust = { git = "https://github.com/creativeidiot123/whatsapp-rust.git", rev = "a13279e9f383b273bb6f2c66dae735b410cc032e", version = "0.8.0", default-features = false, features = ["sqlite-storage-bundled", "tokio-transport", "tokio-native", "ureq-client", "ring"] }
+whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust.git", rev = "8574c261646cdfce780f0bb8a67dd592291852d2", version = "0.9.0", default-features = false, features = ["sqlite-storage-bundled", "tokio-transport", "tokio-native", "ureq-client", "ring"] }

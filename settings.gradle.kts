@@ -19,6 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "WABeastClient"
+rootProject.name = "WhatsYap"
 include(":app")
-include(":next")

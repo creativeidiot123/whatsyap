@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general">Uygulama ayarları</string>
+    <string name="settings_appearance">Görünüm</string>
+    <string name="settings_theme_system">Sistem varsayılanı</string>
+    <string name="settings_theme_light">Açık</string>
+    <string name="settings_theme_amoled">AMOLED koyu</string>
+    <string name="settings_theme_noir_gold">Koyu</string>
+    <string name="settings_notifications">Bildirimler</string>
+    <string name="settings_notifications_on">İzin verildi · Android ayarlarından yönetin</string>
+    <string name="settings_notifications_off">Engellendi · Etkinleştirmek için dokunun</string>
+    <string name="settings_language">Uygulama dili</string>
+    <string name="settings_haptics">Dokunma geri bildirimi</string>
+    <string name="settings_haptics_desc">Düğme ve filtrelerde hafif titreşim</string>
+    <string name="settings_open_whatsapp">Resmi WhatsApp’ı aç</string>
+    <string name="settings_open_whatsapp_desc">Aramalar veya hesap ayarları için resmi uygulamaya geçin</string>
+    <string name="settings_about">WhatsYap hakkında</string>
+    <string name="settings_version">Sürüm %1$s</string>
+    <string name="settings_about_body">Material 3 ile geliştirilmiş resmi olmayan bağlı WhatsApp istemcisi. Resmi olmayan bir uygulama bağlamak hesap kısıtlaması riski taşır.</string>
+
+    <string name="account_filter_only">Yalnızca bu hesabı göster</string>
+    <string name="account_show_all">Tüm hesapları göster</string>
+    <string name="account_reconnect">Yeniden bağlan</string>
+    <string name="account_options">Hesap seçenekleri</string>
+
+    <string name="chat_action_mute">Bildirimleri sessize al</string>
+    <string name="chat_action_unmute">Bildirimlerin sesini aç</string>
+    <string name="chat_mute_8h">8 saat</string>
+    <string name="chat_mute_1w">1 hafta</string>
+    <string name="chat_mute_always">Her zaman</string>
+    <string name="chat_action_archive">Sohbeti arşivle</string>
+    <string name="chat_action_unarchive">Arşivden çıkar</string>
+    <string name="chat_action_mark_read">Okundu olarak işaretle</string>
+    <string name="chat_action_mark_unread">Okunmadı olarak işaretle</string>
+    <string name="chat_action_clear">Sohbeti temizle</string>
+    <string name="chat_action_clear_confirm">Bu sohbetteki mesajlar temizlensin mi? Bu işlem diğer cihazlarınızla da eşitlenir.</string>
+    <string name="chat_action_delete">Sohbeti sil</string>
+    <string name="chat_action_delete_confirm">Bu sohbet ve mesajları silinsin mi? Bu işlem diğer cihazlarınızla da eşitlenir.</string>
+    <string name="chat_info">Sohbet bilgisi</string>
+    <string name="chat_video_call">Görüntülü arama</string>
+    <string name="chat_muted_label">Sessiz</string>
+
+    <string name="inbox_mark_all_read">Tümünü okundu olarak işaretle</string>
+    <string name="inbox_archived">Arşivlenmiş sohbetler</string>
+    <string name="inbox_selected_count">%1$d seçildi</string>
+
+    <string name="message_action_edit">Düzenle</string>
+    <string name="message_edit_title">Mesajı düzenle</string>
+    <string name="message_edit_save">Kaydet</string>
+    <string name="message_action_forward">İlet</string>
+    <string name="message_forward_title">Şuraya ilet…</string>
+    <string name="message_forward_send_count">Gönder (%1$d)</string>
+    <string name="message_action_star">Yıldızla</string>
+    <string name="message_action_unstar">Yıldızı kaldır</string>
+    <string name="message_action_pin">Sabitle</string>
+    <string name="message_action_unpin">Sabitlemeyi kaldır</string>
+    <string name="message_action_react">İfade bırak</string>
+    <string name="message_pin_title">Sabitleme süresini seçin</string>
+    <string name="message_pin_24h">24 saat</string>
+    <string name="message_pin_7d">7 gün</string>
+    <string name="message_pin_30d">30 gün</string>
+    <string name="message_info_starred">Yıldızlı</string>
+    <string name="message_action_share">Paylaş</string>
+    <string name="message_action_info">Mesaj bilgisi</string>
+    <string name="message_action_delete">Sil</string>
+    <string name="message_delete_title">Mesaj silinsin mi?</string>
+    <plurals name="message_delete_title_many">
+        <item quantity="one">%1$d mesaj silinsin mi?</item>
+        <item quantity="other">%1$d mesaj silinsin mi?</item>
+    </plurals>
+    <string name="message_delete_for_me">Benden sil</string>
+    <string name="message_delete_for_everyone">Herkesten sil</string>
+    <string name="message_info_sender">Gönderen</string>
+    <string name="message_info_time">Saat</string>
+    <string name="message_info_status">Durum</string>
+    <string name="message_info_account">Hesap</string>
+    <string name="message_status_incoming">Alındı</string>
+    <string name="message_status_pending">Gönderiliyor</string>
+    <string name="message_status_unconfirmed">Onay bekleniyor</string>
+    <string name="message_status_sent">Gönderildi</string>
+    <string name="message_status_failed">Başarısız</string>
+    <string name="message_status_delivered">İletildi</string>
+    <string name="message_status_read">Okundu</string>
+
+    <string name="status_mute_author">Durumları sessize al</string>
+    <string name="status_copy_text">Metni kopyala</string>
+    <string name="community_menu">Topluluk menüsü</string>
+    <string name="media_info">Ayrıntılar</string>
+</resources>

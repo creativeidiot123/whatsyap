@@ -1,0 +1,13 @@
+<resources>
+    <string name="viewer_position">%1$d sur %2$d</string>
+    <string name="viewer_zoom">Changer le zoom</string>
+    <string name="document_unavailable">Impossible d’ouvrir ce document. Essayez d’enregistrer une copie.</string>
+    <string name="export_summary">Fichiers · %1$d  ·  Total · %2$s</string>
+    <string name="export_missing">Téléchargement de %1$s nécessaire. Des données mobiles peuvent être utilisées.</string>
+    <string name="export_destination">Les photos et vidéos apparaîtront dans la galerie et les autres fichiers dans Téléchargements. Les copies resteront dans les dossiers WhatsYap jusqu’à leur suppression.</string>
+    <string name="export_folder">Choisissez un dossier pour conserver les copies.</string>
+    <string name="export_folder_error">Impossible d’ouvrir le sélecteur de dossiers.</string>
+    <string name="export_progress">Enregistrement de %1$d sur %2$d</string>
+    <string name="export_done">Enregistrés · %1$d</string>
+    <string name="export_failed">Échecs · %1$d</string>
+</resources>

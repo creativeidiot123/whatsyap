@@ -34,9 +34,41 @@ async fn four_offline_web_clients_never_share_a_session() {
     let (a, b) = (a.unwrap(), b.unwrap());
     assert!(make(0).await.is_err());
     assert!(slot(0).unwrap().lock().await.active(b).is_err());
+    // Neither a stale generation nor a restored but unstarted bot can send or edit.
+    for handle in [a, b] {
+        assert!(
+            send(
+                slot(0).unwrap(),
+                handle,
+                "123@g.us",
+                "id",
+                "offline",
+                None,
+                Default::default()
+            )
+            .await
+            .is_err()
+        );
+        assert!(
+            edit_text(slot(0).unwrap(), handle, "123@g.us", "id", "updated")
+                .await
+                .is_err()
+        );
+        assert!(
+            edit_text(slot(0).unwrap(), handle, "123@g.us", "id", "   ")
+                .await
+                .is_err()
+        );
+        assert!(slot(0).unwrap().try_lock().is_ok());
+    }
     let (c, d) = tokio::join!(make(2), make(3));
     let (c, d) = (c.unwrap(), d.unwrap());
     assert_eq!(sink.0.load(Ordering::Relaxed), 4);
+    assert_eq!(jni_api::guard(0, Some(b), -1, || panic!("stale")), -1);
+    assert_eq!(sink.0.load(Ordering::Relaxed), 4);
+    assert_eq!(jni_api::guard(0, Some(a), -1, || panic!("send")), -1);
+    assert_eq!(sink.1.load(Ordering::Relaxed), 9);
+    assert_eq!(jni_api::guard(1, Some(b), -1, || 1), 1);
     for i in 0..4 {
         assert!(dir.join(format!("web-{i}/session.db")).is_file());
     }
@@ -163,5 +195,105 @@ fn restriction_survives_reopen_without_spreading_to_other_accounts() {
     assert!(!load("a").blocked());
     fs::write(dir.join("a"), "bad").unwrap();
     assert!(Policy::load(dir.join("a"), sink).is_err());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn pair_code_events_and_phone_validation_map_cleanly() {
+    use std::sync::Mutex as StdMutex;
+    use whatsapp_rust::pair_code::PairCodeRejection;
+    use whatsapp_rust::types::events::{
+        Event, EventHandler, PairingCode, PairingCodeError, PairingCodeRefresh,
+        PairingQrCodesExhausted,
+    };
+
+    for bad in [
+        "",
+        "123456",
+        "01234567",
+        "+12025550101",
+        "12025550101a",
+        "1234567890123456",
+    ] {
+        assert!(!valid_pair_phone(bad), "should reject {bad:?}");
+    }
+    for good in ["1234567", "12025550101", "123456789012345"] {
+        assert!(valid_pair_phone(good), "should accept {good:?}");
+    }
+
+    #[derive(Default)]
+    struct Log(StdMutex<Vec<(i32, i64, String)>>);
+    impl Sink for Log {
+        fn state(&self, code: i32, deadline: i64, data: &str) {
+            self.0
+                .lock()
+                .unwrap()
+                .push((code, deadline, data.to_owned()));
+        }
+        fn commit(&self, _: &[u8]) -> bool {
+            true
+        }
+    }
+
+    let dir = root("pair-events");
+    let log = Arc::new(Log::default());
+    let policy = Policy::load(dir.join("blocked"), log.clone()).unwrap();
+    let handler = Events(policy);
+
+    handler.handle_event(Arc::new(Event::PairingCode(
+        PairingCode::builder()
+            .code("ABCD1234".to_string())
+            .timeout(Duration::from_secs(180))
+            .build(),
+    )));
+    handler.handle_event(Arc::new(Event::PairingQrCodesExhausted(
+        PairingQrCodesExhausted::builder()
+            .disconnected(false)
+            .build(),
+    )));
+    handler.handle_event(Arc::new(Event::PairingQrCodesExhausted(
+        PairingQrCodesExhausted::builder()
+            .disconnected(true)
+            .build(),
+    )));
+    handler.handle_event(Arc::new(Event::PairingCodeError(
+        PairingCodeError::builder()
+            .rejection(PairCodeRejection::RateOverlimit)
+            .error("rate-overlimit".to_string())
+            .build(),
+    )));
+    handler.handle_event(Arc::new(Event::PairingCodeError(
+        PairingCodeError::builder()
+            .rejection(PairCodeRejection::BadRequest)
+            .error("bad-request".to_string())
+            .build(),
+    )));
+    handler.handle_event(Arc::new(Event::PairingCodeError(
+        PairingCodeError::builder()
+            .rejection(PairCodeRejection::FeatureNotAvailable)
+            .error("feature-not-available".to_string())
+            .build(),
+    )));
+    handler.handle_event(Arc::new(Event::PairingCodeError(
+        PairingCodeError::builder()
+            .error("timeout".to_string())
+            .build(),
+    )));
+    handler.handle_event(Arc::new(Event::PairingCodeRefresh(
+        PairingCodeRefresh::builder().force_manual(true).build(),
+    )));
+
+    let recorded = log.0.lock().unwrap().clone();
+    assert_eq!(recorded.len(), 8);
+    assert_eq!(recorded[0].0, 11);
+    assert!(recorded[0].1 > policy::now());
+    assert_eq!(recorded[0].2, "ABCD1234");
+    assert_eq!(recorded[1], (14, 0, String::new()));
+    assert_eq!(recorded[2], (8, 0, String::new()));
+    assert_eq!(recorded[3], (12, 1, String::new()));
+    assert_eq!(recorded[4], (12, 1, String::new()));
+    assert_eq!(recorded[5], (12, 2, String::new()));
+    assert_eq!(recorded[6], (12, 0, String::new()));
+    assert_eq!(recorded[7], (13, 0, String::new()));
     fs::remove_dir_all(dir).unwrap();
 }

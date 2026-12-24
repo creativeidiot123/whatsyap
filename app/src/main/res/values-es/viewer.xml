@@ -1,0 +1,13 @@
+<resources>
+    <string name="viewer_position">%1$d de %2$d</string>
+    <string name="viewer_zoom">Cambiar zoom</string>
+    <string name="document_unavailable">No se pudo abrir el documento. Prueba a guardar una copia.</string>
+    <string name="export_summary">Archivos · %1$d  ·  Total · %2$s</string>
+    <string name="export_missing">Se descargarán %1$s. Podrían usarse datos móviles.</string>
+    <string name="export_destination">Las fotos y vídeos aparecerán en la galería y el resto en Descargas. Las copias se guardan en carpetas de WhatsYap hasta que las borres.</string>
+    <string name="export_folder">Elige una carpeta para las copias permanentes.</string>
+    <string name="export_folder_error">No se pudo abrir el selector de carpetas.</string>
+    <string name="export_progress">Guardando %1$d de %2$d</string>
+    <string name="export_done">Guardados · %1$d</string>
+    <string name="export_failed">Sin guardar · %1$d</string>
+</resources>
