@@ -64,7 +64,7 @@ jobs:
           save-if: ${{ inputs.save-cache }}
 
       - if: steps.so-cache.outputs.cache-hit != 'true'
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
 

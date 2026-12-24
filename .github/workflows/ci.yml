@@ -89,7 +89,7 @@ jobs:
           prefix-key: ci-arm64-v1
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
 
@@ -149,7 +149,7 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
 
