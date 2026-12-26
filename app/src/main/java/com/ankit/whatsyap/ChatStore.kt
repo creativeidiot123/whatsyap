@@ -225,11 +225,11 @@ abstract class ChatStore : ExtraStore() {
 
     // A revoke cannot slip between checking the original and copying its text.
     @Transaction
-    open suspend fun enqueueMessage(item: Message, reply: String?, live: Boolean) {
+    open suspend fun enqueueMessage(item: Message, reply: String?, live: Boolean, keepDraft: Boolean = false) {
         val quote = reply?.let { message(item.chatId, it) }?.takeUnless { it.revoked }
         if (live && reply != null) require(quote != null && quote.canQuoteLive())
         append(item.copy(quote = quote?.let { it.author + " · " + it.quotable }, quoteId = quote?.id),
-            keepDraft = item.media != null || item.note.isNotEmpty())
+            keepDraft = keepDraft || item.media != null || item.note.isNotEmpty())
         if ((item.media != null || item.note.isNotEmpty()) && quote != null) dropDraftReply(item.chatId, quote.id)
     }
 

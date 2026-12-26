@@ -170,14 +170,16 @@ class FeatureScreensTest {
             val chats = AccountState(account, true, listOf("Ada" to false, "Chess" to true, "Hiking" to true).mapIndexed { i, (name, group) ->
                 ChatSummary(Chat("$i@${if (group) "g.us" else "s.whatsapp.net"}", name, group, updated = 9L - i), null, null, null)
             })
-            fun row(name: String) = generateSequence(node(name)) { it.parent }.firstOrNull { it.isClickable }
+            fun row(name: String) = generateSequence(node(name)) { it.parent }.firstOrNull { it.isClickable || !it.isEnabled }
             open("forward_once", words(R.string.forward_one_group)) {
                 ChatPickerSheet(R.string.message_forward_title, listOf(chats), forwardLimit(listOf(card("m").copy(forwarded = 1))), {}) {}
             }
             row("Chess")!!.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             delay(700)
             shoot("forward_once_picked")
-            assertEquals(listOf(true, true, false), listOf("Ada", "Chess", "Hiking").map { row(it)?.isEnabled == true })
+            fun usable() = listOf("Ada", "Chess", "Hiking").map { name -> row(name)!!.let { it.refresh() && it.isEnabled } }
+            withTimeoutOrNull(5_000) { while (usable() != listOf(true, true, false)) delay(100) }
+            assertEquals(listOf(true, true, false), usable())
             open("forward_many", app.resources.getQuantityString(R.plurals.pick_limit, 1, 1)) {
                 ChatPickerSheet(R.string.message_forward_title, listOf(chats), forwardLimit(listOf(card("m").copy(forwarded = 5))), {}) {}
             }

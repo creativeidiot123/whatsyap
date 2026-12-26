@@ -549,7 +549,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
                             destSession.sendNote(dest, note, forwarded = hops)
                         } else {
                             val body = message.copyableText()
-                            if (body.isNotEmpty()) destSession.send(dest, body, reply = null, forwarded = hops, link = message.link)
+                            if (body.isNotEmpty()) destSession.send(dest, body, reply = null, forwarded = hops, link = message.link, keepDraft = true)
                         }
                     }
                 }
