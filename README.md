@@ -52,7 +52,7 @@ Your chats, media and login stay on your phone. WhatsYap has no server of its ow
 ## Download
 
 1. Keep WhatsApp installed and signed in on your phone.
-2. Get the APK from [Releases](https://github.com/creativeidiot123/whatsyap/releases). Most phones need the `arm64-v8a` file. If that one doesn't install, use `universal`.
+2. Get the APK from [Releases](https://github.com/creativeidiot123/whatsyap/releases). It is for 64-bit ARM (`arm64-v8a`), which covers nearly every current phone.
 3. In WhatsYap, tap **Link WhatsApp**. In WhatsApp, open **Linked devices** and tap **Link a device**. If both apps are on the same phone, choose **Link with phone number instead** and enter the code WhatsYap shows. If WhatsYap is on another device, scan its QR code.
 
 WhatsYap needs Android 8.0 or newer. It installs as a new app, so it won't update or replace Wupp.
