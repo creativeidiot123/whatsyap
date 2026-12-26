@@ -1,5 +1,6 @@
 package com.ankit.whatsyap
 
+import android.annotation.SuppressLint
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
@@ -110,6 +111,8 @@ internal class TabSwitch(private val pager: PagerState, private val scope: Corou
     }
 }
 
+// Lint looks for collect() in the handler itself. TabSwitch.back calls it.
+@SuppressLint("NoCollectCallFound")
 @Composable
 internal fun rememberTabSwitch(pager: PagerState, onTop: Boolean): TabSwitch {
     val scope = rememberCoroutineScope()
