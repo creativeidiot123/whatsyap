@@ -138,7 +138,7 @@ internal class ChatExtras(
     fun shareTo(keys: List<ThreadKey>, content: SharedContent) {
         val chosen = keys.distinct().take(MAX_FORWARD_CHATS)
         if (content.files.isEmpty()) {
-            if (content.text.isNotBlank()) for (key in chosen) run(key.accountId, R.string.error_queue) { send(key, content.text, reply = null) }
+            if (content.text.isNotBlank()) for (key in chosen) run(key.accountId, R.string.error_queue) { send(key, content.text, reply = null, keepDraft = true) }
             return
         }
         for (key in chosen) run(key.accountId, R.string.media_queue_error) {

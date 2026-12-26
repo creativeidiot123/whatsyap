@@ -262,7 +262,7 @@ Choose buffering deliberately. `conflate` is valid only when intermediate values
 
 ## 9. Durable background work
 
-WhatsYap does not use WorkManager. Work that must survive the process has an owner already: `WebService` keeps accounts online, `RestoreAccounts` restarts them after boot or update, and `ScheduleAlarm` wakes the app for a scheduled message whose due time lives in the `Scheduled` table. Extend one of these before proposing WorkManager, which would be a new dependency.
+WhatsYap does not use WorkManager. Work that must survive the process has an owner already: `WebService` keeps accounts online and `RestoreAccounts` restarts them after boot or update. Extend one of these before proposing WorkManager, which would be a new dependency.
 
 Whatever wakes the work:
 

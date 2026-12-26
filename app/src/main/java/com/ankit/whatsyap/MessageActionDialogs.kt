@@ -179,7 +179,7 @@ internal fun ChatPickerSheet(
         if (term.isEmpty()) available else available.filter { it.contacts.matchesQuery(it.chat, term) }
     }
     val colors = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = LocalWaColors.current.elevatedBar) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberListSheet(), containerColor = LocalWaColors.current.elevatedBar) {
         Column(Modifier.fillMaxWidth().imePadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
