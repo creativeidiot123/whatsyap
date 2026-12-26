@@ -2,6 +2,10 @@ package com.ankit.whatsyap
 
 import android.os.Looper
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -49,10 +53,18 @@ class ForwardLimitTest {
         assertFalse(ForwardLimit().allows(6, 0))
     }
 
+    /** What the app does finishes on the main thread, which is this one. Blocking it here would wait forever. */
+    private fun <T> finish(work: Deferred<T>): T {
+        val end = System.currentTimeMillis() + 10_000
+        while (!work.isCompleted && System.currentTimeMillis() < end) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        assertTrue("Not finished after 10 seconds", work.isCompleted)
+        return runBlocking { work.await() }
+    }
+
     @Suppress("UNCHECKED_CAST")
     private suspend fun model(): Pair<InboxModel, ChatStore> {
         val linked = linkedAccounts(app)
-        linked.restored()
+        finish(CoroutineScope(Dispatchers.Default).async { linked.restored() })
         val store = AccountDatabase.open(app, account).also { database = it }.store()
         store.receive((people + groups).map {
             ChatEvent.Received(Message(it, "first-$it", now, "hi", "Ada", Delivery.Incoming), it, groupChat = it in groups)
@@ -65,9 +77,7 @@ class ForwardLimitTest {
     private fun InboxModel.forward(to: List<String>, vararg messages: Message): Boolean {
         val done = CompletableDeferred<Boolean>()
         forwardMessages(account.id, to.map { ThreadKey(account.id, it) }, messages.toList()) { done.complete(it) }
-        val end = System.currentTimeMillis() + 10_000
-        while (!done.isCompleted && System.currentTimeMillis() < end) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
-        return runBlocking { done.await() }
+        return finish(done)
     }
 
     private suspend fun ChatStore.reached(text: String) =
