@@ -1,0 +1,49 @@
+<resources>
+    <string name="media_photo">Photo</string>
+    <string name="media_video">Vidéo</string>
+    <string name="media_document">Document</string>
+    <string name="media_voice">Message vocal</string>
+    <string name="media_audio">Fichier audio</string>
+    <string name="media_prepare_error">Préparation impossible. Choisissez un fichier lisible de 128 Mio maximum ou envoyez-le comme document.</string>
+    <string name="media_record_error">Enregistrement impossible. Vérifiez le microphone et réessayez.</string>
+    <string name="media_mic_error">Autorisez l’accès au microphone pour enregistrer des messages vocaux.</string>
+    <string name="media_queue_error">Mise en attente impossible. Vérifiez le stockage et l’accès au compte.</string>
+    <string name="media_fetch_error">Fichier indisponible. Vérifiez la connexion et l’espace libre.</string>
+    <string name="media_preview_error">Aperçu de ce format indisponible sur cet appareil.</string>
+    <string name="media_play">Lire</string>
+    <string name="media_pause">Pause</string>
+    <string name="media_toggle">Lecture / Pause</string>
+    <string name="media_caption">Légende</string>
+    <string name="media_open">Ouvrir</string>
+    <string name="media_retry">Réessayer</string>
+    <string name="media_save">Enregistrer une copie</string>
+    <string name="media_saved">Copie enregistrée</string>
+    <string name="media_video_document">Échec de la conversion vidéo. Envoyer le fichier original en tant que document ?</string>
+    <string name="media_retention">Conserver les téléchargements</string>
+    <string name="media_days">Nombre de jours : %1$d</string>
+    <string name="media_days_info">Ce délai commence au téléchargement et concerne les fichiers actuels et futurs de cette discussion. Enregistrez une copie pour conserver un fichier hors de WhatsYap.</string>
+    <string name="media_days_error">Impossible d’enregistrer ce réglage.</string>
+    <string name="media_gallery">Galerie</string>
+    <string name="media_gallery_subtitle">Photos et vidéos</string>
+    <string name="media_camera">Appareil photo</string>
+    <string name="media_camera_subtitle">Prendre une photo</string>
+    <string name="media_record_video">Filmer une vidéo</string>
+    <string name="media_quality_title">Qualité photo</string>
+    <string name="media_quality_standard">Standard</string>
+    <string name="media_quality_hd">HD</string>
+    <string name="media_quality_original">Originale</string>
+    <string name="media_quality_original_hint">Envoie les photos en pleine résolution comme fichiers sans compression.</string>
+    <string name="media_camera_error">Impossible d’ouvrir l’appareil photo sur cet appareil.</string>
+    <string name="media_remove_item">Retirer l’élément</string>
+    <string name="media_preparing_progress">Préparation %1$d sur %2$d…</string>
+    <plurals name="media_send_count_as">
+        <item quantity="one">Envoyer %1$d en tant que %2$s</item>
+        <item quantity="many">Envoyer %1$d en tant que %2$s</item>
+        <item quantity="other">Envoyer %1$d en tant que %2$s</item>
+    </plurals>
+    <plurals name="media_skipped_count">
+        <item quantity="one">%1$d fichier n’a pas pu être préparé et a été ignoré.</item>
+        <item quantity="many">%1$d fichiers n’ont pas pu être préparés et ont été ignorés.</item>
+        <item quantity="other">%1$d fichiers n’ont pas pu être préparés et ont été ignorés.</item>
+    </plurals>
+</resources>

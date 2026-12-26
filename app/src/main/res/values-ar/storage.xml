@@ -1,0 +1,25 @@
+<resources>
+    <string name="storage_title">التخزين والبيانات</string>
+    <string name="storage_manage">إدارة التخزين</string>
+    <string name="storage_cached">الوسائط المنزّلة</string>
+    <string name="storage_wifi">تنزيل تلقائي عبر Wi-Fi</string>
+    <string name="storage_mobile">عند استخدام بيانات الهاتف، اضغط للتنزيل.</string>
+    <string name="storage_limit">حد التنزيل التلقائي</string>
+    <string name="storage_limit_info">ينطبق على جميع الحسابات. يمكنك الضغط للتنزيل حتى بعد بلوغ الحد.</string>
+    <string name="storage_paused">توقّف التنزيل التلقائي مؤقتًا</string>
+    <string name="storage_clear">مسح الوسائط المنزّلة</string>
+    <string name="storage_confirm">هل تريد مسح التنزيلات المؤقتة لكل الحسابات؟ ستبقى الرسائل والملفات الصادرة والنسخ المحفوظة. قد لا تتوفر الملفات القديمة مجددًا.</string>
+    <string name="storage_confirm_chat">هل تريد مسح التنزيلات المؤقتة لهذه المحادثة فقط؟ قد لا تتوفر الملفات القديمة مجددًا.</string>
+    <string name="storage_private">تبقى التنزيلات داخل WhatsYap ولا تظهر في المعرض. اختر حفظ نسخة للاحتفاظ بملف.</string>
+    <string name="storage_default">استخدام الإعداد الافتراضي (%1$d)</string>
+    <string name="storage_default_info">اختر عدد أيام الاحتفاظ بالتنزيلات. لن تتأثر المحادثات ذات الإعداد الخاص.</string>
+    <string name="storage_shorter">هل تريد تقليل أيام الاحتفاظ إلى %1$d؟ قد تُحذف التنزيلات القديمة فورًا. ستبقى النسخ المحفوظة.</string>
+    <string name="storage_in_use">بعض الملفات قيد الاستخدام أو تعذّر حذفها.</string>
+    <string name="storage_other">تنزيلات أخرى</string>
+    <string name="storage_mb">%1$d م.ب</string>
+    <string name="storage_gb">%1$d غ.ب</string>
+    <string name="storage_download">تنزيل</string>
+    <string name="storage_queued">في الانتظار</string>
+    <string name="storage_verify">جارٍ التحقق من الملف</string>
+    <string name="storage_progress">%1$d٪</string>
+</resources>

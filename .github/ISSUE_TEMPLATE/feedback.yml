@@ -1,0 +1,20 @@
+name: Feedback
+description: Share feedback on how WhatsYap looks, feels, or performs
+title: "[Feedback] "
+labels: ["feedback"]
+body:
+  - type: textarea
+    id: feedback
+    attributes:
+      label: Your feedback
+      description: Share what works well, what feels rough, or what needs polish.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: WhatsYap version
+      placeholder: v1.0.0
+    validations:
+      required: false

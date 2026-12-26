@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general">Impostazioni app</string>
+    <string name="settings_appearance">Aspetto</string>
+    <string name="settings_theme_system">Predefinito di sistema</string>
+    <string name="settings_theme_light">Chiaro</string>
+    <string name="settings_theme_amoled">AMOLED scuro</string>
+    <string name="settings_theme_noir_gold">Scuro</string>
+    <string name="settings_notifications">Notifiche</string>
+    <string name="settings_notifications_on">Consentite · Gestisci nelle impostazioni Android</string>
+    <string name="settings_notifications_off">Bloccate · Tocca per attivare</string>
+    <string name="settings_language">Lingua dell’app</string>
+    <string name="settings_haptics">Feedback tattile</string>
+    <string name="settings_haptics_desc">Leggere vibrazioni al tocco di pulsanti e filtri</string>
+    <string name="settings_open_whatsapp">Apri WhatsApp ufficiale</string>
+    <string name="settings_open_whatsapp_desc">Passa all’app ufficiale per chiamate o impostazioni account</string>
+    <string name="settings_about">Informazioni su WhatsYap</string>
+    <string name="settings_version">Versione %1$s</string>
+    <string name="settings_about_body">Client non ufficiale collegato a WhatsApp con Material 3. Collegare un’app non ufficiale comporta il rischio di limitazioni all’account.</string>
+
+    <string name="account_filter_only">Mostra solo questo account</string>
+    <string name="account_show_all">Mostra tutti gli account</string>
+    <string name="account_reconnect">Riconnetti</string>
+    <string name="account_options">Opzioni account</string>
+
+    <string name="chat_action_mute">Silenzia notifiche</string>
+    <string name="chat_action_unmute">Riattiva notifiche</string>
+    <string name="chat_mute_8h">8 ore</string>
+    <string name="chat_mute_1w">1 settimana</string>
+    <string name="chat_mute_always">Sempre</string>
+    <string name="chat_action_archive">Archivia chat</string>
+    <string name="chat_action_unarchive">Estrai chat dall’archivio</string>
+    <string name="chat_action_mark_read">Segna come letta</string>
+    <string name="chat_action_mark_unread">Segna come non letta</string>
+    <string name="chat_action_clear">Svuota chat</string>
+    <string name="chat_action_clear_confirm">Svuotare i messaggi di questa chat? La modifica si sincronizza anche sugli altri dispositivi.</string>
+    <string name="chat_action_delete">Elimina chat</string>
+    <string name="chat_action_delete_confirm">Eliminare questa chat e i suoi messaggi? La modifica si sincronizza anche sugli altri dispositivi.</string>
+    <string name="chat_info">Info chat</string>
+    <string name="chat_video_call">Videochiamata</string>
+    <string name="chat_muted_label">Silenziata</string>
+
+    <string name="inbox_mark_all_read">Segna tutto come letto</string>
+    <string name="inbox_archived">Chat archiviate</string>
+    <string name="inbox_selected_count">%1$d selezionati</string>
+
+    <string name="message_action_edit">Modifica</string>
+    <string name="message_edit_title">Modifica messaggio</string>
+    <string name="message_edit_save">Salva</string>
+    <string name="message_action_forward">Inoltra</string>
+    <string name="message_forward_title">Inoltra a…</string>
+    <string name="message_forward_send_count">Invia (%1$d)</string>
+    <string name="message_action_star">Importante</string>
+    <string name="message_action_unstar">Rimuovi da importanti</string>
+    <string name="message_action_pin">Fissa</string>
+    <string name="message_action_unpin">Rimuovi fissaggio</string>
+    <string name="message_action_react">Reagisci</string>
+    <string name="message_pin_title">Scegli quanto dura il messaggio fissato</string>
+    <string name="message_pin_24h">24 ore</string>
+    <string name="message_pin_7d">7 giorni</string>
+    <string name="message_pin_30d">30 giorni</string>
+    <string name="message_info_starred">Importante</string>
+    <string name="message_action_share">Condividi</string>
+    <string name="message_action_info">Info messaggio</string>
+    <string name="message_action_delete">Elimina</string>
+    <string name="message_delete_title">Eliminare il messaggio?</string>
+    <plurals name="message_delete_title_many">
+        <item quantity="one">Eliminare %1$d messaggio?</item>
+        <item quantity="many">Eliminare %1$d messaggi?</item>
+        <item quantity="other">Eliminare %1$d messaggi?</item>
+    </plurals>
+    <string name="message_delete_for_me">Elimina per me</string>
+    <string name="message_delete_for_everyone">Elimina per tutti</string>
+    <string name="message_info_sender">Da</string>
+    <string name="message_info_time">Ora</string>
+    <string name="message_info_status">Stato</string>
+    <string name="message_info_account">Account</string>
+    <string name="message_status_incoming">Ricevuto</string>
+    <string name="message_status_pending">Invio in corso</string>
+    <string name="message_status_unconfirmed">In attesa di conferma</string>
+    <string name="message_status_sent">Inviato</string>
+    <string name="message_status_failed">Non riuscito</string>
+    <string name="message_status_delivered">Consegnato</string>
+    <string name="message_status_read">Letto</string>
+
+    <string name="status_mute_author">Silenzia aggiornamenti</string>
+    <string name="status_copy_text">Copia testo</string>
+    <string name="community_menu">Menu community</string>
+    <string name="media_info">Dettagli</string>
+</resources>

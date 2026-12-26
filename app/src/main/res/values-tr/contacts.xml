@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_search_placeholder">Kişilerde ara…</string>
+    <string name="contacts_empty">Henüz kişi yok</string>
+    <string name="contacts_no_matches">Kişi bulunamadı</string>
+    <string name="contacts_enter_number">Telefon numarası</string>
+</resources>

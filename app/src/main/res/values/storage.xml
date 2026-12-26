@@ -1,0 +1,25 @@
+<resources>
+    <string name="storage_title">Storage and data</string>
+    <string name="storage_manage">Manage storage</string>
+    <string name="storage_cached">Downloaded media</string>
+    <string name="storage_wifi">Auto-download on Wi-Fi</string>
+    <string name="storage_mobile">On mobile data, tap to download.</string>
+    <string name="storage_limit">Automatic download limit</string>
+    <string name="storage_limit_info">Applies across all accounts. At the limit, you can still tap to download.</string>
+    <string name="storage_paused">Automatic downloads paused</string>
+    <string name="storage_clear">Clear downloaded media</string>
+    <string name="storage_confirm">Remove temporary downloads for all accounts? Messages, outgoing files and saved copies stay. Older files may no longer be available.</string>
+    <string name="storage_confirm_chat">Remove temporary downloads for this chat only? Older files may no longer be available.</string>
+    <string name="storage_private">Downloads stay inside WhatsYap and out of your gallery. Choose Save a copy to keep a file.</string>
+    <string name="storage_default">Use default (%1$d)</string>
+    <string name="storage_default_info">Choose how many days to keep downloads. Chats with their own setting are unaffected.</string>
+    <string name="storage_shorter">Keep downloads for fewer days (%1$d)? Older downloads may be removed immediately. Saved copies stay.</string>
+    <string name="storage_in_use">Some files are in use or could not be removed.</string>
+    <string name="storage_other">Other downloads</string>
+    <string name="storage_mb">%1$d MB</string>
+    <string name="storage_gb">%1$d GB</string>
+    <string name="storage_download">Download</string>
+    <string name="storage_queued">Queued</string>
+    <string name="storage_verify">Verifying file</string>
+    <string name="storage_progress">%1$d%%</string>
+</resources>

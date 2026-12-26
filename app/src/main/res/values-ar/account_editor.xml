@@ -1,0 +1,14 @@
+<resources>
+    <string name="edit_account">تعديل الحساب</string>
+    <string name="account_name">اسم الحساب</string>
+    <string name="account_color">لون صندوق الوارد</string>
+    <string name="account_auto">تلقائي</string>
+    <string name="account_none">بلا لون</string>
+    <string name="account_custom">لون مخصص</string>
+    <string name="account_swatch">اللون ‎#%1$s</string>
+    <string name="account_hex_error">أدخل ست خانات باستخدام 0–9 وA–F.</string>
+    <string name="account_save">حفظ</string>
+    <string name="account_cancel">إلغاء</string>
+    <string name="account_all">كل الحسابات</string>
+    <string name="account_loading">جارٍ التحميل…</string>
+</resources>

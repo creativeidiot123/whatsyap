@@ -1,0 +1,112 @@
+name: Build Rust SO
+
+on:
+  workflow_call:
+    inputs:
+      abi:
+        description: "Android ABI (arm64-v8a, armeabi-v7a or x86_64)"
+        required: true
+        type: string
+      save-cache:
+        description: "Save caches (only for main-branch warm-up)"
+        required: false
+        default: false
+        type: boolean
+      upload:
+        description: "Upload the built .so as an artifact"
+        required: false
+        default: true
+        type: boolean
+
+jobs:
+  build:
+    name: Build ${{ inputs.abi }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Map ABI to Rust target
+        id: target
+        env:
+          ABI: ${{ inputs.abi }}
+        run: |
+          case "$ABI" in
+            arm64-v8a) TRIPLE="aarch64-linux-android" ;;
+            armeabi-v7a) TRIPLE="armv7-linux-androideabi" ;;
+            x86_64) TRIPLE="x86_64-linux-android" ;;
+            *)
+              echo "::error::Unknown ABI: $ABI"
+              exit 1
+              ;;
+          esac
+          echo "triple=${TRIPLE}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore cached Rust library
+        id: so-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: app/src/main/jniLibs/${{ inputs.abi }}/libwhatsyap_web.so
+          key: so-whatsyap-${{ inputs.abi }}-${{ runner.os }}-ndk27-${{ hashFiles('engine/**') }}
+          lookup-only: ${{ !inputs.upload }}
+
+      - if: steps.so-cache.outputs.cache-hit != 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ steps.target.outputs.triple }}
+
+      - if: steps.so-cache.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+          prefix-key: so-whatsyap-${{ inputs.abi }}
+          save-if: ${{ inputs.save-cache }}
+
+      - if: steps.so-cache.outputs.cache-hit != 'true'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android NDK 27
+        if: steps.so-cache.outputs.cache-hit != 'true'
+        run: sdkmanager "ndk;27.0.12077973"
+
+      - name: Build libwhatsyap_web.so
+        if: steps.so-cache.outputs.cache-hit != 'true'
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+          ANDROID_NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.0.12077973
+          WHATSYAP_RUST_ABIS: ${{ inputs.abi }}
+        run: bash engine/build-android.sh
+
+      - name: Verify 16 KB ELF alignment (64-bit ABIs)
+        if: (inputs.abi == 'arm64-v8a' || inputs.abi == 'x86_64') && (steps.so-cache.outputs.cache-hit != 'true' || inputs.upload)
+        run: |
+          set -euo pipefail
+          SO="app/src/main/jniLibs/${{ inputs.abi }}/libwhatsyap_web.so"
+          ALIGNS="$(readelf -lW "$SO" | awk '$1 == "LOAD" { print $NF }')"
+          test -n "$ALIGNS"
+          for a in $ALIGNS; do
+            if (( a < 0x4000 )); then
+              echo "::error::$SO has LOAD segment alignment $a (< 0x4000 / 16 KB)"
+              exit 1
+            fi
+          done
+          echo "$SO LOAD alignments OK: $(echo "$ALIGNS" | tr '\n' ' ')"
+
+      - name: Save Rust library cache
+        if: steps.so-cache.outputs.cache-hit != 'true' && inputs.save-cache
+        uses: actions/cache/save@v6
+        with:
+          path: app/src/main/jniLibs/${{ inputs.abi }}/libwhatsyap_web.so
+          key: ${{ steps.so-cache.outputs.cache-primary-key }}
+
+      - name: Upload Rust library
+        if: inputs.upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-so-${{ inputs.abi }}
+          path: app/src/main/jniLibs/${{ inputs.abi }}/libwhatsyap_web.so
+          if-no-files-found: error
+          retention-days: 1

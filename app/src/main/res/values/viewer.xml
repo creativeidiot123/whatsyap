@@ -1,0 +1,13 @@
+<resources>
+    <string name="viewer_position">%1$d of %2$d</string>
+    <string name="viewer_zoom">Toggle zoom</string>
+    <string name="document_unavailable">Couldn’t open this document. Try saving a copy.</string>
+    <string name="export_summary">Files · %1$d  ·  Total · %2$s</string>
+    <string name="export_missing">Download required · %1$s. This may use mobile data.</string>
+    <string name="export_destination">Photos and videos will appear in your gallery. Other files go to Downloads. Copies stay in WhatsYap folders until you delete them.</string>
+    <string name="export_folder">Choose a folder for your permanent copies.</string>
+    <string name="export_folder_error">Couldn’t open the folder picker.</string>
+    <string name="export_progress">Saving %1$d of %2$d</string>
+    <string name="export_done">Saved · %1$d</string>
+    <string name="export_failed">Couldn’t save · %1$d</string>
+</resources>

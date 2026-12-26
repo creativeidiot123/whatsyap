@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general">إعدادات التطبيق</string>
+    <string name="settings_appearance">المظهر</string>
+    <string name="settings_theme_system">النظام الافتراضي</string>
+    <string name="settings_theme_light">فاتح</string>
+    <string name="settings_theme_amoled">AMOLED داكن</string>
+    <string name="settings_theme_noir_gold">داكن</string>
+    <string name="settings_notifications">الإشعارات</string>
+    <string name="settings_notifications_on">مسموح · الإدارة من إعدادات Android</string>
+    <string name="settings_notifications_off">محظورة · اضغط للتفعيل</string>
+    <string name="settings_language">لغة التطبيق</string>
+    <string name="settings_haptics">الاستجابة اللمسية</string>
+    <string name="settings_haptics_desc">اهتزازات خفيفة عند الضغط على الأزرار والفلاتر</string>
+    <string name="settings_open_whatsapp">فتح WhatsApp الرسمي</string>
+    <string name="settings_open_whatsapp_desc">انتقل إلى التطبيق الرسمي للمكالمات أو إعدادات الحساب</string>
+    <string name="settings_about">حول WhatsYap</string>
+    <string name="settings_version">الإصدار %1$s</string>
+    <string name="settings_about_body">تطبيق مرتبط غير رسمي لـ WhatsApp مبني بـ Material 3. ربط تطبيق غير رسمي يحمل خطر تقييد الحساب.</string>
+
+    <string name="account_filter_only">عرض هذا الحساب فقط</string>
+    <string name="account_show_all">عرض كل الحسابات</string>
+    <string name="account_reconnect">إعادة الاتصال</string>
+    <string name="account_options">خيارات الحساب</string>
+
+    <string name="chat_action_mute">كتم الإشعارات</string>
+    <string name="chat_action_unmute">إلغاء كتم الإشعارات</string>
+    <string name="chat_mute_8h">8 ساعات</string>
+    <string name="chat_mute_1w">أسبوع واحد</string>
+    <string name="chat_mute_always">دائمًا</string>
+    <string name="chat_action_archive">أرشفة الدردشة</string>
+    <string name="chat_action_unarchive">إلغاء أرشفة الدردشة</string>
+    <string name="chat_action_mark_read">تمييز كمقروءة</string>
+    <string name="chat_action_mark_unread">تمييز كغير مقروءة</string>
+    <string name="chat_action_clear">مسح الدردشة</string>
+    <string name="chat_action_clear_confirm">مسح رسائل هذه الدردشة؟ سيتم مزامنة ذلك مع أجهزتك الأخرى أيضًا.</string>
+    <string name="chat_action_delete">حذف الدردشة</string>
+    <string name="chat_action_delete_confirm">حذف هذه الدردشة ورسائلها؟ سيتم مزامنة ذلك مع أجهزتك الأخرى أيضًا.</string>
+    <string name="chat_info">معلومات الدردشة</string>
+    <string name="chat_video_call">مكالمة فيديو</string>
+    <string name="chat_muted_label">مكتومة</string>
+
+    <string name="inbox_mark_all_read">تمييز الكل كمقروء</string>
+    <string name="inbox_archived">الدردشات المؤرشفة</string>
+    <string name="inbox_selected_count">تم تحديد %1$d</string>
+
+    <string name="message_action_edit">تعديل</string>
+    <string name="message_edit_title">تعديل الرسالة</string>
+    <string name="message_edit_save">حفظ</string>
+    <string name="message_action_forward">إعادة توجيه</string>
+    <string name="message_forward_title">إعادة توجيه إلى…</string>
+    <string name="message_forward_send_count">إرسال (%1$d)</string>
+    <string name="message_action_star">تمييز بنجمة</string>
+    <string name="message_action_unstar">إزالة النجمة</string>
+    <string name="message_action_pin">تثبيت</string>
+    <string name="message_action_unpin">إلغاء التثبيت</string>
+    <string name="message_action_react">تفاعل</string>
+    <string name="message_pin_title">اختر مدة تثبيت الرسالة</string>
+    <string name="message_pin_24h">24 ساعة</string>
+    <string name="message_pin_7d">7 أيام</string>
+    <string name="message_pin_30d">30 يومًا</string>
+    <string name="message_info_starred">مميزة بنجمة</string>
+    <string name="message_action_share">مشاركة</string>
+    <string name="message_action_info">معلومات الرسالة</string>
+    <string name="message_action_delete">حذف</string>
+    <string name="message_delete_title">حذف الرسالة؟</string>
+    <plurals name="message_delete_title_many">
+        <item quantity="one">حذف رسالة واحدة؟</item>
+        <item quantity="two">حذف رسالتين؟</item>
+        <item quantity="few">حذف %1$d رسائل؟</item>
+        <item quantity="zero">حذف %1$d رسائل؟</item>
+        <item quantity="many">حذف %1$d رسالة؟</item>
+        <item quantity="other">حذف %1$d رسالة؟</item>
+    </plurals>
+    <string name="message_delete_for_me">الحذف لدي</string>
+    <string name="message_delete_for_everyone">الحذف لدى الجميع</string>
+    <string name="message_info_sender">المرسل</string>
+    <string name="message_info_time">الوقت</string>
+    <string name="message_info_status">الحالة</string>
+    <string name="message_info_account">الحساب</string>
+    <string name="message_status_incoming">مستلمة</string>
+    <string name="message_status_pending">جارٍ الإرسال</string>
+    <string name="message_status_unconfirmed">بانتظار التأكيد</string>
+    <string name="message_status_sent">مرسلة</string>
+    <string name="message_status_failed">فشل الإرسال</string>
+    <string name="message_status_delivered">تم التسليم</string>
+    <string name="message_status_read">مقروءة</string>
+
+    <string name="status_mute_author">كتم التحديثات</string>
+    <string name="status_copy_text">نسخ النص</string>
+    <string name="community_menu">قائمة المجتمع</string>
+    <string name="media_info">التفاصيل</string>
+</resources>

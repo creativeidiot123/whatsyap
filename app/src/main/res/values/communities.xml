@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_communities">Communities</string>
+    <string name="community_info">Community info</string>
+    <string name="community_action_pin">Pin community</string>
+    <string name="community_action_unpin">Unpin community</string>
+    <string name="community_search_groups">Search groups…</string>
+    <string name="community_announcements">Announcements</string>
+    <string name="community_no_groups">No groups in this community yet</string>
+    <string name="community_other_groups">Groups you haven\'t joined</string>
+    <string name="community_join">Join group</string>
+    <string name="community_joining">Joining…</string>
+    <string name="community_join_requested">Request sent</string>
+    <string name="community_join_waiting">An admin has to let you in. The group shows up here once they do.</string>
+    <string name="community_join_refused">WhatsApp didn\'t let you join. The group may be full or closed to new members.</string>
+    <string name="community_join_failed">Couldn\'t join right now. Try again later.</string>
+    <string name="community_no_groups_match">No matching groups</string>
+    <string name="communities_empty_title">No communities yet</string>
+    <string name="communities_empty_body">Your communities and their groups will appear here once synced.</string>
+    <plurals name="community_members_count">
+        <item quantity="one">%1$,d member</item>
+        <item quantity="other">%1$,d members</item>
+    </plurals>
+    <plurals name="community_groups_count">
+        <item quantity="one">%1$d group</item>
+        <item quantity="other">%1$d groups</item>
+    </plurals>
+</resources>

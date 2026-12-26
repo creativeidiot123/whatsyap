@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_search_placeholder">Rechercher des contacts…</string>
+    <string name="contacts_empty">Aucun contact pour le moment</string>
+    <string name="contacts_no_matches">Aucun contact trouvé</string>
+    <string name="contacts_enter_number">Numéro de téléphone</string>
+</resources>

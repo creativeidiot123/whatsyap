@@ -1,0 +1,67 @@
+package com.ankit.whatsyap
+
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+
+/** Scrolls to a message and marks it for a moment. One that isn't loaded yet is asked for with [load]. */
+@Composable
+internal fun ShowHighlighted(
+    id: String?, history: List<Message>, ready: Boolean, list: LazyListState,
+    keep: () -> Boolean, done: () -> Unit, load: suspend (String) -> Unit,
+) {
+    LaunchedEffect(id, history.size, ready) {
+        if (id == null || !ready) return@LaunchedEffect
+        val index = history.indexOfFirst { it.id == id }
+        if (index < 0) return@LaunchedEffect load(id)
+        list.animateScrollToItem(index)
+        if (!keep()) {
+            delay(1200)
+            done()
+        }
+    }
+}
+
+/** Older messages arrive before the reader gets to the end of the loaded ones. */
+@Composable
+internal fun LoadEarlier(size: Int, limit: Int, list: LazyListState, more: (Int) -> Unit) {
+    LaunchedEffect(size, limit) {
+        if (size < limit) return@LaunchedEffect
+        snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.first { it >= size - 15 }
+        more(limit + maxOf(50, limit / 2))
+    }
+}
+
+/**
+ * While the chat is really looked at: no alerts for it, and its messages count as read. Opening it reads all of them.
+ * One that arrives later is read once the reader is at the newest message.
+ */
+@Composable
+internal fun TrackReading(
+    model: InboxModel, key: ThreadKey, reading: Boolean, latest: LatestMessage, unread: Int, newest: String?,
+) {
+    val atLatest by remember(latest) { derivedStateOf { latest.reached } }
+    DisposableEffect(key, reading, atLatest) {
+        if (reading && atLatest) VisibleConversation.key = key
+        onDispose { if (VisibleConversation.key == key) VisibleConversation.key = null }
+    }
+    var opened by rememberSaveable(key.accountId, key.chatId) { mutableStateOf(false) }
+    // Two messages in a row can leave the count as it was, so the newest one is watched too.
+    LaunchedEffect(key, reading, newest, unread, atLatest) {
+        if (!reading || newest == null) return@LaunchedEffect
+        if (unread > 0 && (atLatest || !opened)) model.markRead(key)
+        opened = true
+    }
+}
+
+/** Drops a reply whose message was deleted, or expired while the whole chat is loaded. */
+@Composable
+internal fun DropLostReply(reply: String?, loaded: List<Message>?, limit: Int, drop: () -> Unit) {
+    LaunchedEffect(loaded, reply) {
+        if (reply == null || loaded == null) return@LaunchedEffect
+        val target = loaded.find { it.id == reply }
+        if (target?.revoked == true || (target == null && loaded.size < limit)) drop()
+    }
+}

@@ -1,0 +1,25 @@
+<resources>
+    <string name="storage_title">Stockage et données</string>
+    <string name="storage_manage">Gérer le stockage</string>
+    <string name="storage_cached">Médias téléchargés</string>
+    <string name="storage_wifi">Téléchargement automatique en Wi-Fi</string>
+    <string name="storage_mobile">Sur le réseau mobile, touchez pour télécharger.</string>
+    <string name="storage_limit">Limite de téléchargement automatique</string>
+    <string name="storage_limit_info">Pour tous les comptes. Une fois la limite atteinte, vous pouvez toujours toucher pour télécharger.</string>
+    <string name="storage_paused">Téléchargements automatiques en pause</string>
+    <string name="storage_clear">Effacer les téléchargements</string>
+    <string name="storage_confirm">Effacer les téléchargements temporaires de tous les comptes ? Les messages, envois et copies enregistrées restent. Certains anciens fichiers peuvent être indisponibles.</string>
+    <string name="storage_confirm_chat">Effacer les téléchargements temporaires de cette discussion uniquement ? Certains anciens fichiers peuvent être indisponibles.</string>
+    <string name="storage_private">Les téléchargements restent dans WhatsYap, hors de la galerie. Enregistrez une copie pour conserver un fichier.</string>
+    <string name="storage_default">Par défaut (%1$d)</string>
+    <string name="storage_default_info">Choisissez la durée en jours. Les discussions avec un réglage personnalisé ne changent pas.</string>
+    <string name="storage_shorter">Réduire le nombre de jours à %1$d ? Les anciens téléchargements peuvent être supprimés immédiatement. Les copies enregistrées restent.</string>
+    <string name="storage_in_use">Certains fichiers sont utilisés ou impossibles à supprimer.</string>
+    <string name="storage_other">Autres téléchargements</string>
+    <string name="storage_mb">%1$d Mo</string>
+    <string name="storage_gb">%1$d Go</string>
+    <string name="storage_download">Télécharger</string>
+    <string name="storage_queued">En attente</string>
+    <string name="storage_verify">Vérification du fichier</string>
+    <string name="storage_progress">%1$d %%</string>
+</resources>

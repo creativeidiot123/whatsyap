@@ -1,0 +1,31 @@
+name: Cache Multi-ABI Rust Libraries
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "engine/**"
+      - ".github/workflows/rust-so-cache.yml"
+      - ".github/workflows/build-rust-so.yml"
+  # Bot-merged PRs don't fire push events, so this keeps main's Rust cache warm.
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: whatsyap-rust-so-cache
+  cancel-in-progress: true
+
+jobs:
+  warm-rust-so-cache:
+    name: Build & Cache ${{ matrix.abi }}
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, armeabi-v7a, x86_64]
+    uses: ./.github/workflows/build-rust-so.yml
+    with:
+      abi: ${{ matrix.abi }}
+      save-cache: true
+      upload: false

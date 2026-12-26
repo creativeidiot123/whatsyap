@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_section_general">App settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme_system">System default</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_amoled">AMOLED dark</string>
+    <string name="settings_theme_noir_gold">Dark</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_on">Allowed · Manage in Android settings</string>
+    <string name="settings_notifications_off">Blocked · Tap to enable</string>
+    <string name="settings_language">App language</string>
+    <string name="settings_haptics">Touch feedback</string>
+    <string name="settings_haptics_desc">Light tap vibrations on buttons and filters</string>
+    <string name="settings_open_whatsapp">Open official WhatsApp</string>
+    <string name="settings_open_whatsapp_desc">Switch to the official app for calls or account settings</string>
+    <string name="settings_about">About WhatsYap</string>
+    <string name="settings_version">Version %1$s</string>
+    <string name="settings_about_body">Unofficial linked WhatsApp client built with Material 3. Linking an unofficial app carries account restriction risk.</string>
+
+    <string name="account_filter_only">Show only this account</string>
+    <string name="account_show_all">Show all accounts</string>
+    <string name="account_reconnect">Reconnect</string>
+    <string name="account_options">Account options</string>
+
+    <string name="chat_action_mute">Mute notifications</string>
+    <string name="chat_action_unmute">Unmute notifications</string>
+    <string name="chat_mute_8h">8 hours</string>
+    <string name="chat_mute_1w">1 week</string>
+    <string name="chat_mute_always">Always</string>
+    <string name="chat_action_archive">Archive chat</string>
+    <string name="chat_action_unarchive">Unarchive chat</string>
+    <string name="chat_action_mark_read">Mark as read</string>
+    <string name="chat_action_mark_unread">Mark as unread</string>
+    <string name="chat_action_clear">Clear chat</string>
+    <string name="chat_action_clear_confirm">Clear messages in this chat? This also syncs to your other devices.</string>
+    <string name="chat_action_delete">Delete chat</string>
+    <string name="chat_action_delete_confirm">Delete this chat and its messages? This also syncs to your other devices.</string>
+    <string name="chat_info">Chat info</string>
+    <string name="chat_video_call">Video call</string>
+    <string name="chat_muted_label">Muted</string>
+
+    <string name="inbox_mark_all_read">Mark all as read</string>
+    <string name="inbox_archived">Archived chats</string>
+    <string name="inbox_selected_count">%1$d selected</string>
+
+    <string name="message_action_edit">Edit</string>
+    <string name="message_edit_title">Edit message</string>
+    <string name="message_edit_save">Save</string>
+    <string name="message_action_forward">Forward</string>
+    <string name="message_forward_title">Forward to…</string>
+    <string name="message_forward_send_count">Send (%1$d)</string>
+    <string name="message_action_star">Star</string>
+    <string name="message_action_unstar">Unstar</string>
+    <string name="message_action_pin">Pin</string>
+    <string name="message_action_unpin">Unpin</string>
+    <string name="message_action_react">React</string>
+    <string name="message_pin_title">Choose how long your pin lasts</string>
+    <string name="message_pin_24h">24 hours</string>
+    <string name="message_pin_7d">7 days</string>
+    <string name="message_pin_30d">30 days</string>
+    <string name="message_info_starred">Starred</string>
+    <string name="message_action_share">Share</string>
+    <string name="message_action_info">Message info</string>
+    <string name="message_action_delete">Delete</string>
+    <string name="message_delete_title">Delete message?</string>
+    <plurals name="message_delete_title_many">
+        <item quantity="one">Delete %1$d message?</item>
+        <item quantity="other">Delete %1$d messages?</item>
+    </plurals>
+    <string name="message_delete_for_me">Delete for me</string>
+    <string name="message_delete_for_everyone">Delete for everyone</string>
+    <string name="message_info_sender">From</string>
+    <string name="message_info_time">Time</string>
+    <string name="message_info_status">Status</string>
+    <string name="message_info_account">Account</string>
+    <string name="message_status_incoming">Received</string>
+    <string name="message_status_pending">Sending</string>
+    <string name="message_status_unconfirmed">Pending confirmation</string>
+    <string name="message_status_sent">Sent</string>
+    <string name="message_status_failed">Failed</string>
+    <string name="message_status_delivered">Delivered</string>
+    <string name="message_status_read">Read</string>
+
+    <string name="status_mute_author">Mute updates</string>
+    <string name="status_copy_text">Copy text</string>
+    <string name="community_menu">Community menu</string>
+    <string name="media_info">Details</string>
+</resources>

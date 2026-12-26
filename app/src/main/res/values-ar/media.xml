@@ -1,0 +1,55 @@
+<resources>
+    <string name="media_photo">صورة</string>
+    <string name="media_video">فيديو</string>
+    <string name="media_document">مستند</string>
+    <string name="media_voice">رسالة صوتية</string>
+    <string name="media_audio">ملف صوتي</string>
+    <string name="media_prepare_error">تعذر تجهيز الملف. اختر ملفًا قابلاً للقراءة لا يتجاوز حجمه 128 MiB أو أرسله كمستند.</string>
+    <string name="media_record_error">تعذر التسجيل. تحقق من الميكروفون وحاول مجددًا.</string>
+    <string name="media_mic_error">اسمح بالوصول إلى الميكروفون لتسجيل الرسائل الصوتية.</string>
+    <string name="media_queue_error">تعذرت إضافة المرفق إلى قائمة الانتظار. تحقق من التخزين والوصول إلى الحساب.</string>
+    <string name="media_fetch_error">الملف غير متاح. تحقق من الاتصال والمساحة الخالية.</string>
+    <string name="media_preview_error">لا يمكن معاينة هذا التنسيق على هذا الجهاز.</string>
+    <string name="media_play">تشغيل</string>
+    <string name="media_pause">إيقاف مؤقت</string>
+    <string name="media_toggle">تشغيل / إيقاف مؤقت</string>
+    <string name="media_caption">وصف</string>
+    <string name="media_open">فتح</string>
+    <string name="media_retry">إعادة المحاولة</string>
+    <string name="media_save">حفظ نسخة</string>
+    <string name="media_saved">تم حفظ نسخة</string>
+    <string name="media_video_document">تعذر تحويل الفيديو. هل تريد إرسال الملف الأصلي كمستند؟</string>
+    <string name="media_retention">الاحتفاظ بالتنزيلات</string>
+    <string name="media_days">عدد الأيام: %1$d</string>
+    <string name="media_days_info">يسري على التنزيلات الحالية والجديدة في هذه المحادثة بدءًا من وقت التنزيل. احفظ نسخة للاحتفاظ بالملف خارج WhatsYap.</string>
+    <string name="media_days_error">تعذّر حفظ إعداد التنزيل.</string>
+    <string name="media_gallery">المعرض</string>
+    <string name="media_gallery_subtitle">صور وفيديوهات</string>
+    <string name="media_camera">الكاميرا</string>
+    <string name="media_camera_subtitle">التقاط صورة</string>
+    <string name="media_record_video">تسجيل فيديو</string>
+    <string name="media_quality_title">جودة الصورة</string>
+    <string name="media_quality_standard">قياسية</string>
+    <string name="media_quality_hd">HD</string>
+    <string name="media_quality_original">أصلية</string>
+    <string name="media_quality_original_hint">يرسل الصور بالدقة الكاملة كملفات دون ضغط.</string>
+    <string name="media_camera_error">تعذّر فتح الكاميرا على هذا الجهاز.</string>
+    <string name="media_remove_item">إزالة العنصر</string>
+    <string name="media_preparing_progress">جارٍ تجهيز %1$d من %2$d…</string>
+    <plurals name="media_send_count_as">
+        <item quantity="zero">إرسال %1$d باسم %2$s</item>
+        <item quantity="one">إرسال %1$d باسم %2$s</item>
+        <item quantity="two">إرسال %1$d باسم %2$s</item>
+        <item quantity="few">إرسال %1$d باسم %2$s</item>
+        <item quantity="many">إرسال %1$d باسم %2$s</item>
+        <item quantity="other">إرسال %1$d باسم %2$s</item>
+    </plurals>
+    <plurals name="media_skipped_count">
+        <item quantity="zero">تعذر تجهيز %1$d ملفات وتم تخطيها.</item>
+        <item quantity="one">تعذر تجهيز ملف واحد وتم تخطيه.</item>
+        <item quantity="two">تعذر تجهيز ملفين وتم تخطيهما.</item>
+        <item quantity="few">تعذر تجهيز %1$d ملفات وتم تخطيها.</item>
+        <item quantity="many">تعذر تجهيز %1$d ملفًا وتم تخطيها.</item>
+        <item quantity="other">تعذر تجهيز %1$d ملف وتم تخطيها.</item>
+    </plurals>
+</resources>
