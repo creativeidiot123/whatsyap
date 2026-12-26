@@ -64,10 +64,15 @@ internal fun CommunityGroupsPanel(
     onToggleSelectGroup: (ThreadKey) -> Unit,
     onClearSelection: () -> Unit,
     onOpenGroup: (ThreadKey) -> Unit,
+    joins: Map<ThreadKey, GroupJoin>,
+    onOpenOther: (CommunityGroup) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
     val query = searchState.text.toString()
     val visibleGroups = remember(community.groups, query) { filterCommunityGroups(community.groups, query) }
+    val others = remember(community.others, query) {
+        community.others.filter { it.title.contains(query.trim(), ignoreCase = true) }
+    }
     val selectedRows = remember(visibleGroups, selectedGroupKeys) {
         if (selectedGroupKeys.isEmpty()) emptyList() else visibleGroups.filter { it.key in selectedGroupKeys }
     }
@@ -82,7 +87,7 @@ internal fun CommunityGroupsPanel(
     }
 
     Column(Modifier.fillMaxSize()) {
-        if (selectedRows.isNotEmpty()) {
+        InPlace(selectedRows.isNotEmpty(), Alignment.TopStart, other = {
             ChatSelectionBar(
                 selectedRows = selectedRows,
                 onClearSelection = onClearSelection,
@@ -114,7 +119,7 @@ internal fun CommunityGroupsPanel(
                 onDeleteChats = { deleteTargets = selectedRows.map { it.key } },
                 allowArchive = false,
             )
-        } else {
+        }) {
             Column(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -140,7 +145,7 @@ internal fun CommunityGroupsPanel(
                                 tint = scheme.onSurfaceVariant,
                             )
                         }
-                        val groupLabel = pluralStringResource(R.plurals.community_groups_count, community.groups.size, community.groups.size)
+                        val groupLabel = pluralStringResource(R.plurals.community_groups_count, community.groupCount, community.groupCount)
                         val memberLabel = if (community.memberCount > 0) {
                             pluralStringResource(R.plurals.community_members_count, community.memberCount, community.memberCount)
                         } else null
@@ -172,7 +177,7 @@ internal fun CommunityGroupsPanel(
                         Icon(painterResource(R.drawable.ic_pin), pinLabel, Modifier.size(18.dp))
                     }
                     Box {
-                        IconButton(onClick = { panelMenu = true }) {
+                        IconButton(onClick = { panelMenu = true }, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Rounded.MoreVert, stringResource(R.string.community_menu))
                         }
                         DropdownMenu(panelMenu, { panelMenu = false }) {
@@ -206,7 +211,8 @@ internal fun CommunityGroupsPanel(
         HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.6f))
 
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 6.dp, bottom = 110.dp)) {
-            if (visibleGroups.isEmpty()) {
+            // Not known yet is not the same as none.
+            if (visibleGroups.isEmpty() && others.isEmpty() && (community.listed || !community.online || query.isNotBlank())) {
                 item("empty_groups") {
                     Text(
                         stringResource(if (query.isNotBlank()) R.string.community_no_groups_match else R.string.community_no_groups),
@@ -223,12 +229,13 @@ internal fun CommunityGroupsPanel(
                     selected = isSelected,
                     selecting = selectedRows.isNotEmpty(),
                     openInPane = activeThread == row.key,
-                    modifier = Modifier.animateItem(),
+                    modifier = movingRow(),
                     onOpen = { if (selectedRows.isEmpty()) onOpenGroup(row.key) else onToggleSelectGroup(row.key) },
                     onSelect = { onToggleSelectGroup(row.key) },
                     onTogglePin = { actions.pin(row.key) },
                 )
             }
+            otherGroups(community.key, others, joins, onOpenOther)
         }
     }
 
@@ -323,7 +330,6 @@ private fun CommunityGroupRow(
 ) {
     val (account, summary, online) = row
     val chat = summary.chat
-    val delivery = summary.latestDelivery
     val scheme = MaterialTheme.colorScheme
     val unread = chat.unread > 0
     val interaction = remember { MutableInteractionSource() }
@@ -404,36 +410,7 @@ private fun CommunityGroupRow(
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val draft = chat.draft.isNotBlank()
-                val outgoing = delivery != null && delivery != Delivery.Incoming
-                if (!draft && outgoing) {
-                    if (delivery == Delivery.Failed) Icon(Icons.Rounded.ErrorOutline, stringResource(R.string.link_retry), Modifier.size(15.dp), tint = scheme.error)
-                    else if (delivery == Delivery.Unconfirmed) Icon(Icons.AutoMirrored.Rounded.HelpOutline, stringResource(R.string.link_uncertain), Modifier.size(15.dp))
-                    else ReceiptGlyph(receiptLevelOf(delivery.name), scheme.onSurfaceVariant, stringResource(delivery.label))
-                    Spacer(Modifier.width(4.dp))
-                }
-                val draftPrefix = stringResource(R.string.home_draft)
-                val words = androidx.compose.ui.platform.LocalResources.current
-                val preview = remember(summary, row.contacts, words) {
-                    words.summaryWords(summary, row.contacts).plainStyle(row.contacts)
-                }
-                Text(
-                    buildAnnotatedString {
-                        if (draft) {
-                            withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.Medium)) { append(draftPrefix) }
-                            append(chat.draft)
-                        } else {
-                            val lastAuthor = row.displayLastAuthor
-                            if (!outgoing && lastAuthor != null) append(lastAuthor + ": ")
-                            append(preview)
-                        }
-                    },
-                    Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = if (unread && !draft) scheme.onSurface else scheme.onSurfaceVariant,
-                )
+                RowPreview(row, MaterialTheme.typography.bodySmall, 15.dp, Modifier.weight(1f))
                 if (!online) Icon(Icons.Rounded.CloudOff, offline, Modifier.size(14.dp))
                 if (chat.isMutedNow()) {
                     Spacer(Modifier.width(4.dp))
@@ -488,7 +465,7 @@ internal fun CommunityInfoSheet(
                 if (community.memberCount > 0) {
                     CommunityStatChip(pluralStringResource(R.plurals.community_members_count, community.memberCount, community.memberCount))
                 }
-                CommunityStatChip(pluralStringResource(R.plurals.community_groups_count, community.groups.size, community.groups.size))
+                CommunityStatChip(pluralStringResource(R.plurals.community_groups_count, community.groupCount, community.groupCount))
                 if (community.unreadMessages > 0) {
                     CommunityStatChip(pluralStringResource(R.plurals.chat_unread, community.unreadMessages, community.unreadMessages))
                 }
@@ -497,13 +474,13 @@ internal fun CommunityInfoSheet(
                 Text(community.description, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             }
             if (community.pinned) {
-                FilledTonalButton(onClick = onTogglePin, modifier = Modifier.fillMaxWidth()) {
+                FilledTonalButton(onClick = onTogglePin, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                     Icon(painterResource(R.drawable.ic_pin), null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.community_action_unpin))
                 }
             } else {
-                Button(onClick = onTogglePin, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = onTogglePin, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                     Icon(painterResource(R.drawable.ic_pin), null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.community_action_pin))

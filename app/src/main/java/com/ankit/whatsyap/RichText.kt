@@ -4,13 +4,20 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
 
+internal val EVERYONE = Regex("""(?<![\w@])@all(?!\w)""", RegexOption.IGNORE_CASE)
 internal val MENTION = Regex("""(?<![\w@])@([0-9]{5,20})(?![0-9])""")
 
 // Bounded on purpose. A stranger chooses this text, so no pattern may backtrack across all of it.
@@ -49,7 +56,8 @@ private fun String.trimLink(): String {
     return substring(0, end)
 }
 
-internal class RichColors(val link: Color, val quote: Color, val code: Color)
+/** [mention] is the ink on the chip that [mentionChips] draws. [everyone] also marks "@all". */
+internal class RichColors(val link: Color, val quote: Color, val code: Color, val mention: Color = link, val everyone: Boolean = false)
 
 /** WhatsApp's own markup: *bold*, _italic_, ~strike~, `code`, ```block```, "> quote" and "- item". */
 internal fun richText(
@@ -61,7 +69,8 @@ private class RichTextBuilder(
     private val open: ((String) -> Unit)?,
 ) {
     private val links = findLinks(text).associateBy { it.start }
-    private val mentions = if ('@' in text) MENTION.findAll(text).associateBy { it.range.first } else emptyMap()
+    private val mentions = if ('@' !in text) emptyMap() else
+        (MENTION.findAll(text) + if (colors.everyone) EVERYONE.findAll(text) else emptySequence()).associateBy { it.range.first }
     private val out = AnnotatedString.Builder()
     // Once no closing marker exists up to a point, no later opener before it needs to look again.
     private val exhausted = HashMap<Char, Int>()
@@ -112,9 +121,12 @@ private class RichTextBuilder(
                 link(link)
                 at = link.end
             } else if (mention != null && mention.range.last < end) {
-                out.withStyle(SpanStyle(color = colors.link, fontWeight = FontWeight.Medium)) {
-                    append("@" + name(mention.groupValues[1]))
+                val number = mention.groupValues.getOrNull(1)
+                out.pushStringAnnotation(MENTION_CHIP, "")
+                out.withStyle(SpanStyle(color = colors.mention, fontWeight = FontWeight.Medium)) {
+                    append(if (number == null) mention.value else "@" + name(number))
                 }
+                out.pop()
                 at = mention.range.last + 1
             } else if (char in MARKERS && char !in active) {
                 val close = closing(at, end)
@@ -163,6 +175,26 @@ private class RichTextBuilder(
     }
 
     private companion object { const val MARKERS = "*_~`" }
+}
+
+private const val MENTION_CHIP = "mention"
+
+/** A rounded chip behind every tagged name. A name that wraps gets one on each line. */
+internal fun Modifier.mentionChips(text: AnnotatedString, color: Color, layout: () -> TextLayoutResult?): Modifier {
+    val names = text.getStringAnnotations(MENTION_CHIP, 0, text.length)
+    if (names.isEmpty()) return this
+    return drawBehind {
+        val lines = layout()?.takeIf { it.layoutInput.text == text } ?: return@drawBehind
+        for (name in names) for (line in lines.getLineForOffset(name.start)..lines.getLineForOffset(name.end - 1)) {
+            val from = maxOf(name.start, lines.getLineStart(line))
+            val to = minOf(name.end, lines.getLineEnd(line, visibleEnd = true))
+            if (from >= to) continue
+            val box = lines.getPathForRange(from, to).getBounds()
+            val side = 3.dp.toPx()
+            drawRoundRect(color, Offset(box.left - side, box.top + 1.dp.toPx()),
+                Size(box.width + side * 2, box.height - 2.dp.toPx()), CornerRadius(8.dp.toPx()))
+        }
+    }
 }
 
 private val PLAIN = RichColors(Color.Unspecified, Color.Unspecified, Color.Unspecified)

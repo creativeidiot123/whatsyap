@@ -4,7 +4,7 @@ import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
 @Dao
-abstract class ChatStore {
+abstract class ChatStore : ExtraStore() {
     @Query("SELECT * FROM AccountAppearance WHERE id = 1")
     abstract fun appearance(): Flow<AccountAppearance?>
 
@@ -19,9 +19,6 @@ abstract class ChatStore {
 
     @Query("SELECT * FROM Contact WHERE id = :id LIMIT 1")
     protected abstract suspend fun findContact(id: String): Contact?
-
-    @Query("SELECT * FROM Contact WHERE id = :id OR alias = :id LIMIT 2")
-    protected abstract suspend fun findContacts(id: String): List<Contact>
 
     @Upsert
     protected abstract suspend fun upsertContact(contact: Contact)
@@ -43,9 +40,6 @@ abstract class ChatStore {
     """)
     abstract fun summaries(): Flow<List<ChatSummary>>
 
-    @Query("SELECT * FROM Chat WHERE id = :id")
-    abstract suspend fun find(id: String): Chat?
-
     @Query("SELECT * FROM Message WHERE chatId = :chatId AND NOT hidden ORDER BY time DESC, rowid DESC LIMIT :limit")
     abstract fun history(chatId: String, limit: Int): Flow<List<Message>>
 
@@ -59,6 +53,10 @@ abstract class ChatStore {
         AND (text LIKE :a ESCAPE '!' OR text LIKE :b ESCAPE '!' OR text LIKE :c ESCAPE '!')
         ORDER BY time DESC, Message.rowid DESC LIMIT :limit""")
     protected abstract suspend fun findText(chat: String?, a: String, b: String, c: String, limit: Int): List<Message>
+
+    @Query("""SELECT Message.* FROM Message JOIN Chat ON Chat.id = Message.chatId
+        WHERE starred AND NOT revoked AND NOT hidden AND NOT Chat.locked ORDER BY time DESC, Message.rowid DESC LIMIT :limit""")
+    abstract suspend fun starred(limit: Int): List<Message>
 
     /** SQLite only ignores case for a-z, so other letters are tried in lower, upper and title case. */
     open suspend fun search(chat: String?, term: String, limit: Int): List<Message> {
@@ -81,8 +79,10 @@ abstract class ChatStore {
         WHERE rowid > :after AND media IS NOT NULL AND NOT revoked ORDER BY rowid LIMIT 48""")
     abstract suspend fun attachmentPage(after: Long): List<StoredAttachment>
 
-    @Query("SELECT * FROM Message WHERE chatId = :chatId AND id = :id")
-    abstract suspend fun message(chatId: String, id: String): Message?
+    /** Attachments sent or received since then, newest first. The position is the time here. */
+    @Query("""SELECT time AS position, chatId, id, media FROM Message
+        WHERE media IS NOT NULL AND NOT revoked AND NOT hidden AND time > :since ORDER BY time DESC LIMIT 3000""")
+    abstract suspend fun recentAttachments(since: Long): List<StoredAttachment>
 
     @Query("SELECT * FROM Connection WHERE id = 1")
     abstract fun connection(): Flow<Connection?>
@@ -92,18 +92,6 @@ abstract class ChatStore {
                              UNION ALL SELECT MIN(expiresAt) FROM Status)
     """)
     abstract fun nextExpiry(): Flow<Long?>
-
-    @Query("SELECT * FROM Status WHERE NOT revoked ORDER BY time")
-    abstract fun statuses(): Flow<List<Status>>
-
-    @Query("UPDATE Status SET seen = 1 WHERE id = :id AND NOT seen")
-    abstract suspend fun markStatusSeen(id: String)
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    protected abstract suspend fun insertStatus(status: Status): Long
-
-    @Query("UPDATE Status SET text = '', revoked = 1 WHERE id = :id")
-    protected abstract suspend fun clearStatus(id: String): Int
 
     // A message deleted while still queued is never sent. Uploads have their own lane, so a large
     // video never holds up a line of text. A reply to something still in the other lane can't
@@ -241,8 +229,8 @@ abstract class ChatStore {
         val quote = reply?.let { message(item.chatId, it) }?.takeUnless { it.revoked }
         if (live && reply != null) require(quote != null && quote.canQuoteLive())
         append(item.copy(quote = quote?.let { it.author + " · " + it.quotable }, quoteId = quote?.id),
-            keepDraft = item.media != null)
-        if (item.media != null && quote != null) dropDraftReply(item.chatId, quote.id)
+            keepDraft = item.media != null || item.note.isNotEmpty())
+        if ((item.media != null || item.note.isNotEmpty()) && quote != null) dropDraftReply(item.chatId, quote.id)
     }
 
     // The local preview stores the send intent in the pending message itself.
@@ -262,7 +250,7 @@ abstract class ChatStore {
     @Query("""
         UPDATE Message SET text = '', media = NULL, quote = NULL, quoteId = NULL, expiresAt = NULL,
             revoked = 1, readState = 0, starred = 0, pinnedUntil = 0, reactions = '',
-            note = '', editedAt = 0, forwarded = 0, hidden = hidden OR :hide
+            note = '', editedAt = 0, forwarded = 0, votes = '', link = '', hidden = hidden OR :hide
         WHERE chatId = :chatId AND id = :id
     """)
     protected abstract suspend fun clear(chatId: String, id: String, hide: Boolean = false): Int
@@ -286,19 +274,9 @@ abstract class ChatStore {
     @Query("SELECT * FROM Contact WHERE id IN (:ids) OR alias IN (:ids)")
     abstract suspend fun contactsFor(ids: List<String>): List<Contact>
 
-    @Query("UPDATE Message SET readState = 2 WHERE chatId = :chat AND id IN (:ids) AND readState = 1 AND NOT revoked")
-    protected abstract suspend fun queueReceipts(chat: String, ids: List<String>)
-
     @Query("""UPDATE Chat SET unread = (SELECT COUNT(*) FROM Message WHERE chatId = :chat AND readState = 1)
         WHERE id = :chat AND unread > 0""")
     protected abstract suspend fun recountUnread(chat: String)
-
-    @Transaction
-    open suspend fun readVisible(chat: String, ids: List<String>) {
-        if (ids.isEmpty()) return
-        queueReceipts(chat, ids)
-        recountUnread(chat)
-    }
 
     // Names no messages, because older Android versions allow only 999 of them in one statement.
     @Query("UPDATE Message SET readState = 2 WHERE chatId = :chat AND readState = 1 AND NOT revoked")
@@ -325,6 +303,13 @@ abstract class ChatStore {
 
     @Query("UPDATE Chat SET metadataOnly = 0 WHERE id = :key")
     protected abstract suspend fun reveal(key: String)
+
+    /** A group we have just joined is a chat before anyone writes in it. */
+    @Transaction
+    open suspend fun joinedGroup(group: ChatEvent.CommunityMeta, now: Long) {
+        receive(listOf(group.copy(updated = now)), now)
+        reveal(group.chatId)
+    }
 
     @Query("UPDATE Chat SET title = :title WHERE id = :key AND (:fallback = 0 OR title = id OR title LIKE '+%')")
     protected abstract suspend fun rename(key: String, title: String, fallback: Boolean)
@@ -383,7 +368,7 @@ abstract class ChatStore {
         rewrite(current, body, maxOf(SystemClock.now(), current.editedAt))
     }
 
-    @Query("""UPDATE Message SET text = :text, media = :media, note = :note, editedAt = :at
+    @Query("""UPDATE Message SET text = :text, media = :media, note = :note, editedAt = :at, link = ''
         WHERE chatId = :chatId AND id = :id AND NOT revoked""")
     protected abstract suspend fun writeEdit(chatId: String, id: String, text: String, media: MediaSpec?, note: String, at: Long)
 
@@ -456,10 +441,6 @@ abstract class ChatStore {
         progress(event.chat, null, event.id, level)
     }
 
-    // The same person can appear by phone number in one record and by LID in another.
-    private suspend fun samePerson(a: String, b: String) = a == b ||
-        findContacts(a).any { it.id == b || it.alias == b }
-
     private suspend fun mayRevoke(target: Message, event: ChatEvent.Revoked) = when {
         event.sender == null || event.admin -> true
         event.mine || target.mine -> event.mine && target.mine
@@ -496,7 +477,7 @@ abstract class ChatStore {
     @Query("DELETE FROM Message WHERE chatId = :key AND time <= :at AND delivery NOT IN ('Pending','Unconfirmed','Failed')")
     protected abstract suspend fun clearThrough(key: String, at: Long)
 
-    @Query("UPDATE Message SET quote = NULL, quoteId = NULL, delivery = CASE WHEN delivery = 'Pending' THEN 'Failed' ELSE delivery END WHERE chatId = :key AND quoteId IS NOT NULL AND NOT EXISTS (SELECT 1 FROM Message src WHERE src.chatId = :key AND src.id = Message.quoteId)")
+    @Query("UPDATE Message SET quote = NULL, quoteId = NULL, delivery = CASE WHEN delivery = 'Pending' THEN 'Failed' ELSE delivery END WHERE chatId = :key AND quoteId IS NOT NULL AND quoteId NOT LIKE 'status@broadcast/%' AND NOT EXISTS (SELECT 1 FROM Message src WHERE src.chatId = :key AND src.id = Message.quoteId)")
     protected abstract suspend fun removeMissingQuotes(key: String)
 
     @Query("""UPDATE Chat SET clearedThrough = MAX(clearedThrough, :at),
@@ -567,7 +548,8 @@ abstract class ChatStore {
                 var message = if (key == event.message.chatId) event.message else event.message.copy(chatId = key)
                 if (message.quoteId != null) {
                     // Render only an existing local original. Never copy a deleted or expired quoted payload.
-                    val original = message(key, requireNotNull(message.quoteId))
+                    // Someone may also be answering one of our updates.
+                    val original = message(key, requireNotNull(message.quoteId)) ?: status(requireNotNull(message.quoteId))?.asMessage()
                     if (original != null && !original.revoked && (original.expiresAt ?: Long.MAX_VALUE) > now)
                         message = message.copy(quote = original.author + " · " + original.quotable)
                 }
@@ -591,7 +573,7 @@ abstract class ChatStore {
                 if (insertMessage(if (unread) message.copy(readState = 1) else message) != -1L) {
                     if (!message.system) bump(key, message.time, if (unread) 1 else 0)
                     if (unread && message.noteCode != NOTE_WAITING) alerts.add(MessageRef(key, message.id))
-                    if (!event.historical && !message.mine && message.media?.ticket != null)
+                    if (message.media?.ticket != null && (!event.historical || message.time > now - RECENT_MEDIA_MS))
                         downloads?.add(MessageRef(key, message.id))
                 } else {
                     message.media?.let { restoreMedia(key, message.id, message.author, it, message.text, it.previousLabel) }
@@ -603,6 +585,14 @@ abstract class ChatStore {
                 event.alias?.let { revoke(if (key == it) event.chatId else it, event, marker = false) }
             }
             is ChatEvent.StatusPosted -> if (event.status.expiresAt > now) insertStatus(event.status)
+            is ChatEvent.StatusSeen -> statusSeenBy(event)
+            is ChatEvent.Link -> setLink(thread(event.chat, event.alias), event.id, event.card)
+            is ChatEvent.Vote -> {
+                val key = thread(event.chat, event.alias)
+                message(key, event.id)?.let {
+                    castVote(key, event.id, PollVote(event.voter, event.at, it.pollPositions(event.options)))
+                }
+            }
             is ChatEvent.StatusRevoked -> if (clearStatus(event.id) == 0) {
                 insertStatus(Status(event.id, "", "", 0, event.time, event.time + STATUS_LIFETIME, revoked = true))
             }
@@ -661,6 +651,9 @@ abstract class ChatStore {
     @Query("DELETE FROM Message WHERE expiresAt <= :now")
     protected abstract suspend fun deleteExpired(now: Long)
 
+    @Query("SELECT id FROM Status WHERE expiresAt <= :now AND media IS NOT NULL")
+    protected abstract suspend fun expiredStatusFiles(now: Long): List<String>
+
     @Query("DELETE FROM Status WHERE expiresAt <= :now")
     protected abstract suspend fun deleteExpiredStatuses(now: Long)
 
@@ -670,8 +663,9 @@ abstract class ChatStore {
         gone.forEach { subtractUnread(it.chatId, it.id) }
         deleteExpired(now)
         gone.forEach { forget(it.chatId, it.id) }
+        val files = expiredStatusFiles(now).map { MessageRef(STATUS_CHAT, it) }
         deleteExpiredStatuses(now)
-        return gone
+        return gone + files
     }
 
     @Query("SELECT EXISTS(SELECT 1 FROM Connection)")

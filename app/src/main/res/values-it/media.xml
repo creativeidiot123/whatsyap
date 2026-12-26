@@ -10,7 +10,6 @@
     <string name="media_queue_error">Impossibile mettere in coda l’allegato. Controlla lo spazio e l’accesso all’account.</string>
     <string name="media_fetch_error">File non disponibile. Controlla la connessione e lo spazio libero.</string>
     <string name="media_preview_error">Anteprima non disponibile per questo formato sul dispositivo.</string>
-    <string name="media_stop">Ferma</string>
     <string name="media_play">Riproduci</string>
     <string name="media_pause">Pausa</string>
     <string name="media_toggle">Riproduci / Pausa</string>

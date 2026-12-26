@@ -24,7 +24,7 @@ internal fun SaveDialog(saves: MediaSaves) {
         if (uri != null) saves.save(uri)
     }
     val cancel = @Composable {
-        TextButton(onClick = saves::cancel) { Text(stringResource(android.R.string.cancel)) }
+        TextButton(onClick = saves::cancel, shapes = ButtonDefaults.shapes()) { Text(stringResource(android.R.string.cancel)) }
     }
     when (val current = state) {
         null -> Unit
@@ -34,7 +34,7 @@ internal fun SaveDialog(saves: MediaSaves) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (current is SaveState.Saving)
                         Text(stringResource(R.string.export_progress, current.index, current.count))
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                 }
             },
             confirmButton = cancel,
@@ -56,7 +56,7 @@ internal fun SaveDialog(saves: MediaSaves) {
                 TextButton(onClick = {
                     if (Build.VERSION.SDK_INT >= 29) saves.save()
                     else try { folder.launch(null) } catch (_: Exception) { folderError = true }
-                }) { Text(stringResource(R.string.media_save)) }
+                }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.media_save)) }
             },
             dismissButton = cancel,
         )
@@ -69,9 +69,9 @@ internal fun SaveDialog(saves: MediaSaves) {
                     if (current.failed > 0) Text(stringResource(R.string.export_failed, current.failed))
                 }
             },
-            confirmButton = { TextButton(saves::cancel) { Text(stringResource(R.string.close)) } },
+            confirmButton = { TextButton(saves::cancel, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.close)) } },
             dismissButton = {
-                if (current.failed > 0) TextButton(saves::retry) { Text(stringResource(R.string.media_retry)) }
+                if (current.failed > 0) TextButton(saves::retry, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.media_retry)) }
             },
         )
     }

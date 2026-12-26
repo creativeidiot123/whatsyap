@@ -12,6 +12,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -37,14 +38,16 @@ internal object WebNative {
     external fun alias(slot: Int, handle: Long, chat: String): String?
     external fun close(slot: Int, handle: Long, unlink: Boolean): Int
     external fun send(slot: Int, handle: Long, chat: String, id: String, text: String,
-        quote: String, author: String, body: String, mentions: String, timer: Int, forwarded: Int): Int
+        quote: String, author: String, body: String, mentions: String, link: String,
+        timer: Int, forwarded: Int, noted: Boolean): Int
+    external fun ask(slot: Int, handle: Long, request: String): String?
     external fun edit(slot: Int, handle: Long, chat: String, id: String, text: String): Int
     external fun fetch(slot: Int, handle: Long, ticket: ByteArray, path: String, chat: String,
         id: String, sender: String, mine: Boolean, gate: MediaClaim): Int
     external fun sendMedia(slot: Int, handle: Long, chat: String, id: String, path: String,
         kind: Int, mime: String, name: String, caption: String, seconds: Int, width: Int, height: Int,
         preview: ByteArray, quote: String, author: String, body: String,
-        timer: Int, forwarded: Int, claim: MediaClaim): Int
+        timer: Int, forwarded: Int, options: String, claim: MediaClaim): Int
     external fun retire(slot: Int, root: String): Int
 }
 
@@ -100,7 +103,7 @@ internal class WebCallbacks(store: ChatStore? = null) {
         target = store
     }
 
-    val activity = kotlinx.coroutines.flow.MutableSharedFlow<PeerPresence>(extraBufferCapacity = 16)
+    val activity = kotlinx.coroutines.flow.MutableSharedFlow<PeerPresence>(extraBufferCapacity = 64)
     private val current = MutableStateFlow<WebState>(WebState.Offline)
     val state = current.asStateFlow()
     private val commits = Mutex()
@@ -112,15 +115,18 @@ internal class WebCallbacks(store: ChatStore? = null) {
         if (previous == WebState.Closed || previous == WebState.StorageFailure ||
             previous is WebState.Restricted || previous == WebState.PairFailed ||
             previous == WebState.Outdated || previous is WebState.Exited) return
-        if (code in 20..24) {
+        if (code in 20..25) {
             val event = when (code) {
                 20 -> PeerActivity.Offline
-                21 -> PeerActivity.Online
+                21, 25 -> PeerActivity.Online
                 22 -> PeerActivity.Typing
                 23 -> PeerActivity.Recording
                 else -> PeerActivity.Idle
             }
-            if (previous == WebState.Online) activity.tryEmit(PeerPresence(payload, event, deadline.coerceAtLeast(0)))
+            // 25 carries how many members of a group are online where the others carry a time.
+            val count = if (code == 25) deadline.coerceIn(0, Int.MAX_VALUE.toLong()).toInt() else 0
+            if (previous == WebState.Online) activity.tryEmit(PeerPresence(payload.substringBefore('\n'), event,
+                if (code == 25) 0 else deadline.coerceAtLeast(0), payload.substringAfter('\n', ""), count))
             return
         }
         // Never log the payload: it can hold a QR code, a pairing code or an identity.
@@ -253,19 +259,43 @@ internal class WebCallbacks(store: ChatStore? = null) {
         return null
     }
 
-    suspend fun cacheWhileOnline(fetch: suspend (MessageRef) -> Unit) {
+    private val tries = HashMap<MessageRef, Int>()
+
+    /**
+     * Fetches what arrives, and in between what [backlog] says is still missing, newest first. A file that fails
+     * twice waits for the next start of the app, or for a tap. A lost connection or a full cache isn't its fault.
+     */
+    suspend fun cacheWhileOnline(backlog: suspend () -> List<MessageRef> = { emptyList() }, fetch: suspend (MessageRef) -> Unit) {
         // Only one automatic transfer can run globally. Queue references, never waiting jobs.
         val queue = Channel<MessageRef>(16)
-        downloads = { queue.trySend(it) }
+        var behind = true
+        var full = false
+        var missing = ArrayDeque<MessageRef>()
+        downloads = { if (queue.trySend(it).isFailure) behind = true }
         try {
-            for (ref in queue) {
+            while (true) {
                 currentCoroutineContext().ensureActive()
+                var ref = queue.tryReceive().getOrNull()
+                if (ref == null && missing.isEmpty() && behind) {
+                    behind = false
+                    missing = ArrayDeque(backlog())
+                }
+                if (ref == null) ref = missing.removeFirstOrNull() ?: queue.receive().also {
+                    // There may be room again for what didn't fit earlier.
+                    behind = behind || full
+                    full = false
+                }
+                val tried = tries[ref] ?: 0
+                if (tried >= 2) continue
                 try {
                     fetch(ref)
+                } catch (_: CacheFull) {
+                    full = true
                 } catch (_: CancellationException) {
-                    currentCoroutineContext().ensureActive() // A tap may cancel just this file.
+                    currentCoroutineContext().ensureActive()
+                    tries[ref] = 2 // Somebody stopped just this file.
                 } catch (_: Exception) {
-                    // A cache miss leaves the attachment available for a tap.
+                    if (state.value == WebState.Online) tries[ref] = tried + 1
                 }
             }
         } finally {
@@ -326,6 +356,7 @@ internal val ChatAction.code: Int get() = when (this) {
     ChatAction.ReactMessage -> 27
     ChatAction.LeaveGroup -> 28
     ChatAction.SetTimer -> 29
+    ChatAction.Unsubscribe -> 30
 }
 
 internal enum class Submission { Rejected, Submitted, Unknown }
@@ -335,7 +366,9 @@ internal interface WebConnection : ChatSignals, SettingsSession {
     val accountId: String
     val peerProfiles: PeerProfiles? get() = null
     val exits: GroupExits? get() = null
+    val followed: FollowedChats? get() = null
     override fun readOnly(chatId: String) = exits?.readOnly(chatId) == true
+    override suspend fun joined(chatId: String) { withContext(Dispatchers.IO) { exits?.rejoined(chatId) } }
     suspend fun leaveGroup(jid: String) = Unit
     val store: ChatStore
     val state: kotlinx.coroutines.flow.StateFlow<WebState>
@@ -345,6 +378,7 @@ internal interface WebConnection : ChatSignals, SettingsSession {
     suspend fun network(action: Int): Boolean
     suspend fun alias(chat: String): String?
     suspend fun submit(key: ThreadKey, id: String): Submission
+    suspend fun post(status: Status): Submission = Submission.Rejected
     suspend fun cacheIncoming(writer: AccountWriter) = Unit
     suspend fun unlink(): Shutdown
 }
@@ -360,6 +394,9 @@ internal class WebSession private constructor(
 ) : WebConnection {
     override val state = callbacks.state
     override val activity = callbacks.activity
+    private val present = MutableStateFlow(false)
+    override val announced = combine(present, callbacks.state) { here, link -> here && link == WebState.Online }
+    override val followed = FollowedChats { chat, action -> push(chat, action, "", "") }
     private val commands = Mutex()
     private var shutdown: Shutdown? = null
 
@@ -377,15 +414,23 @@ internal class WebSession private constructor(
 
     override suspend fun network(action: Int) = withContext(Dispatchers.IO) {
         val allowed = if (action == 2) state.value.canReconnect else state.value == WebState.Online
-        allowed && WebNative.network(slot, handle, action) == 1
+        // Ours to say again after every new connection, so an earlier announcement no longer counts.
+        if (action == 1) present.value = false
+        val done = allowed && WebNative.network(slot, handle, action) == 1
+        if (done && action != 2) present.value = action == 1
+        done
     }
 
     override suspend fun signal(chat: String, action: ChatAction, sender: String, ids: String) = withContext(Dispatchers.IO) {
-        if (readOnly(chat) && action in setOf(ChatAction.Typing, ChatAction.Recording, ChatAction.Paused,
+        if (readOnly(chat) && action in setOf(ChatAction.Typing, ChatAction.Recording, ChatAction.Paused, ChatAction.Subscribe,
                 ChatAction.ReactMessage, ChatAction.PinMessage, ChatAction.UnpinMessage, ChatAction.RevokeMessage,
                 ChatAction.SetTimer)) {
             return@withContext false
         }
+        if (action == ChatAction.Subscribe) followed.follow(chat) else push(chat, action, sender, ids)
+    }
+
+    private suspend fun push(chat: String, action: ChatAction, sender: String, ids: String) = withContext(Dispatchers.IO) {
         state.value == WebState.Online && WebNative.signal(slot, handle, chat, sender, ids, action.code) == 1
     }
 
@@ -393,14 +438,14 @@ internal class WebSession private constructor(
         !readOnly(chat) && state.value == WebState.Online && WebNative.edit(slot, handle, chat, id, text) == 1
     }
 
-    override suspend fun cacheIncoming(writer: AccountWriter) = callbacks.cacheWhileOnline { ref ->
+    override suspend fun cacheIncoming(writer: AccountWriter) = callbacks.cacheWhileOnline({ files.wanted(writer.store) }) { ref ->
         files.obtain(writer, ref.chatId, ref.id, auto = true)
     }
 
     override suspend fun fetch(message: Message, ticket: ByteArray, path: String, progress: (Long) -> Unit) = withContext(Dispatchers.IO) {
         val gate = MediaClaim(currentCoroutineContext().job, progress) {
             // Validate again before asking the primary device to renew an expired link.
-            val current = store.message(message.chatId, message.id)
+            val current = store.holder(message.chatId, message.id)
             state.value == WebState.Online && current != null && !current.revoked &&
                 current.media == message.media && (current.expiresAt ?: Long.MAX_VALUE) > SystemClock.now()
         }
@@ -421,13 +466,20 @@ internal class WebSession private constructor(
 
     // Only a number that belongs to someone in the group is a mention. Anything else stays text.
     private suspend fun mentioned(message: Message): List<String> {
-        if (!message.chatId.endsWith("@g.us")) return emptyList()
+        if (!message.chatId.endsWith("@g.us") || message.note.isNotEmpty()) return emptyList()
+        val everyone = if (message.forwarded == 0 && EVERYONE.containsMatchIn(message.text)) listOf("everyone") else emptyList()
         val numbers = MENTION.findAll(message.text).map { it.groupValues[1] }.distinct().take(50).toList()
-        if (numbers.isEmpty()) return emptyList()
-        return mentionedMembers(numbers, peerProfiles.details(message.chatId)?.members.orEmpty())
+        if (numbers.isEmpty()) return everyone
+        return everyone + mentionedMembers(numbers, peerProfiles.details(message.chatId)?.members.orEmpty())
     }
 
-    override val peerProfiles = PeerProfiles(exits = exits) { jid, kind, commonGroup ->
+    override val peerProfiles = PeerProfiles(exits = exits, link = callbacks.state,
+        faces = SavedFaces.of(files.cacheDir, accountId), learn = { people ->
+            // In small steps, so messages can be stored in between. An account that is being removed must stay empty.
+            people.chunked(100).all { some ->
+                (state.value == WebState.Online).also { if (it) store.receive(some, SystemClock.now()) }
+            }
+        }) { jid, kind, commonGroup ->
         if (state.value != WebState.Online) null else try {
             WebNative.profile(slot, handle, jid, kind, commonGroup)
         } catch (_: UnsatisfiedLinkError) {
@@ -455,6 +507,53 @@ internal class WebSession private constructor(
         }
     }
 
+    override suspend fun ask(request: org.json.JSONObject) = withContext(Dispatchers.IO) {
+        if (state.value != WebState.Online || !admit()) return@withContext null
+        try {
+            WebNative.ask(slot, handle, request.toString())?.let { org.json.JSONTokener(it).nextValue() }
+        } catch (_: UnsatisfiedLinkError) {
+            null
+        } catch (_: org.json.JSONException) {
+            null
+        } finally { inFlight.update { it - 1 } }
+    }
+
+    // Posting has its own steps, but the claim before the send and the three outcomes are the same.
+    override suspend fun post(status: Status): Submission = withContext(Dispatchers.IO) {
+        if (state.value != WebState.Online || !admit()) return@withContext Submission.Rejected
+        try { postStatus(status) } finally { inFlight.update { it - 1 } }
+    }
+
+    private suspend fun postStatus(status: Status): Submission {
+        val audience = store.statusAudience()
+        val claim: suspend () -> Boolean = {
+            state.value == WebState.Online && store.moveStatus(status.id, Delivery.Pending, Delivery.Unconfirmed) == 1
+        }
+        val media = status.media
+        val result = if (media == null) {
+            if (!claim()) return Submission.Rejected
+            val request = ask("post_status", "id" to status.id, "text" to status.text,
+                "background" to (status.background.toLong() and 0xffffffffL), "font" to status.font, "contacts" to audience)
+            when (WebNative.ask(slot, handle, request.toString())) {
+                "true" -> 1
+                "\"refused\"" -> 0 // Nobody may see it, or the phone uses a list this app can't read.
+                else -> 2
+            }
+        } else {
+            val file = files.file(status.asMessage())
+            if (media.ticket != null || file.length() != media.size) return Submission.Rejected
+            WebNative.sendMedia(slot, handle, STATUS_CHAT, status.id, file.path, media.kind.code, media.mime,
+                media.name, media.caption, media.seconds, media.width, media.height, media.previewBytes(),
+                "", "", "", 0, 0, org.json.JSONObject(media.extra.options(file).ifEmpty { "{}" }).put("audience", org.json.JSONArray(audience)).toString(),
+                MediaClaim(currentCoroutineContext().job, open = { !closing }, action = claim))
+        }
+        return when (result) {
+            1 -> Submission.Submitted
+            0 -> Submission.Rejected
+            else -> Submission.Unknown
+        }
+    }
+
     override suspend fun alias(chat: String) = withContext(Dispatchers.IO) {
         WebNative.alias(slot, handle, chat)?.takeIf { validPair(chat, it) }
     }
@@ -478,7 +577,9 @@ internal class WebSession private constructor(
         val message = store.message(key.chatId, id) ?: return Submission.Rejected
         val media = message.media
         val original = message.quoteId?.let { quoteId ->
-            store.message(key.chatId, quoteId)?.takeIf { it.canQuoteLive() } ?: return Submission.Rejected
+            val found = if (quoteId.startsWith(STATUS_QUOTE)) store.holder(STATUS_CHAT, quoteId.removePrefix(STATUS_QUOTE))?.copy(id = quoteId)
+                else store.message(key.chatId, quoteId)
+            found?.takeIf { it.canQuoteLive() } ?: return Submission.Rejected
         }
         val author = original?.takeUnless { it.mine }?.author.orEmpty()
         val timer = store.find(key.chatId)?.timer ?: 0
@@ -491,14 +592,14 @@ internal class WebSession private constructor(
             WebNative.sendMedia(slot, handle, key.chatId, id, file.path, media.kind.code,
                 media.mime, media.name, media.caption, media.seconds, media.width, media.height,
                 media.previewBytes(), original?.id.orEmpty(), author, original?.text.orEmpty(),
-                timer, message.forwarded, MediaClaim(job, open = { !closing }) {
+                timer, message.forwarded, media.extra.options(file), MediaClaim(job, open = { !closing }) {
                     state.value == WebState.Online && store.claimWebMessage(key.chatId, id, timer) != null
                 })
         } else if (store.claimWebMessage(key.chatId, id, timer) == null) {
             return Submission.Rejected
         } else {
             WebNative.send(slot, handle, key.chatId, message.id, message.text, original?.id.orEmpty(), author,
-                original?.text.orEmpty(), mentioned(message).joinToString("\n"), timer, message.forwarded)
+                original?.text.orEmpty(), mentioned(message).joinToString("\n"), message.link, timer, message.forwarded, message.note.isNotEmpty())
         }
         return when (result) {
             1 -> Submission.Submitted
@@ -521,6 +622,10 @@ internal class WebSession private constructor(
             if (unlink) callbacks.retire()
             val result = WebNative.close(slot, handle, unlink)
             callbacks.retire()
+            if (unlink) {
+                SavedFaces.remove(files.cacheDir, accountId)
+                SavedGroups.remove(files.cacheDir, accountId)
+            }
             when (result) {
                 1 -> Shutdown.Closed
                 2 -> Shutdown.LocalOnly

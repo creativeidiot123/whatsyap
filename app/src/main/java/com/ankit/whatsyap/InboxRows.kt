@@ -30,9 +30,16 @@ data class StatusThread(
     val startIndex get() = items.indexOfFirst { !it.seen }.coerceAtLeast(0)
 }
 
+/** Our own updates in one account, oldest first. Null when there are none. */
+internal fun ownThread(state: AccountState): StatusThread? =
+    state.statuses.filter { it.mine }.takeIf { it.isNotEmpty() }?.let { StatusThread(state.account, OWN_STATUS, it) }
+
+internal const val OWN_STATUS = "You"
+
 fun statusThreads(states: List<AccountState>): List<StatusThread> =
     states.flatMap { state ->
-        state.statuses.groupBy { state.contacts.canonicalKey(it.author) }.map { (canonical, items) ->
+        // Our own updates have their own place on the page.
+        state.statuses.filterNot { it.mine }.groupBy { state.contacts.canonicalKey(it.author) }.map { (canonical, items) ->
             StatusThread(
                 account = state.account,
                 author = canonical,
@@ -55,13 +62,20 @@ data class CommunityThread(
     val latestActivity: Long,
     val online: Boolean,
     val groups: List<InboxRow>,
+    /** Groups of the community that this account isn't in. */
+    val others: List<CommunityGroup> = emptyList(),
+    /** False until WhatsApp has said which groups there are. */
+    val listed: Boolean = false,
 ) {
+    val groupCount get() = groups.size + others.size
     val key get() = ThreadKey(account.id, id)
     val unreadMessages get() = groups.sumOf { it.chat.unread }
     val unreadGroups get() = groups.count { it.chat.unread > 0 }
 }
 
-fun communities(states: List<AccountState>, selected: String?): List<CommunityThread> =
+fun communities(
+    states: List<AccountState>, selected: String?, listed: Map<ThreadKey, List<CommunityGroup>> = emptyMap(),
+): List<CommunityThread> =
     states.asSequence()
         .filter { selected == null || it.account.id == selected }
         .flatMap { state ->
@@ -73,12 +87,19 @@ fun communities(states: List<AccountState>, selected: String?): List<CommunityTh
                     it.chat.parentGroupId.isNotBlank() }
                 .groupBy { it.chat.parentGroupId }
             val ids = (parents.keys + childrenByParent.keys).distinct()
+            // Archived and locked groups count too, or they would show up as groups to join.
+            // A group that was left can be joined again while its community still lists it. Its old messages stay in Chats.
+            val known = state.summaries.filter { it.chat.locked || !state.exits[it.chat.id].confirmed }.mapTo(HashSet()) { it.chat.id }
             ids.asSequence().mapNotNull { parentId ->
                 val parent = parents[parentId]?.chat
-                val groups = childrenByParent[parentId].orEmpty()
+                val all = listed[ThreadKey(state.account.id, parentId)]
+                val others = all.orEmpty()
+                    .filter { it.id !in known }.sortedBy { it.title.lowercase() }
+                val groups = childrenByParent[parentId].orEmpty().filter { row -> others.none { it.id == row.chat.id } }
                     .map { InboxRow(state.account, it, state.online, state.contacts) }
                     .sortedWith(
-                        compareByDescending<InboxRow> { it.chat.pinned }
+                        compareBy<InboxRow> { state.readOnly(it.chat.id) }
+                            .thenByDescending { it.chat.pinned }
                             .thenByDescending { it.chat.updated }
                             .thenBy { it.account.id }
                             .thenBy { it.chat.id }
@@ -88,6 +109,7 @@ fun communities(states: List<AccountState>, selected: String?): List<CommunityTh
                 val title = parent?.title?.takeIf { it.isNotBlank() && it != parentId }
                     ?: groups.firstOrNull { it.chat.isDefaultSubgroup }?.chat?.title
                     ?: groups.firstOrNull()?.chat?.title
+                    ?: childrenByParent[parentId]?.firstOrNull()?.chat?.title
                     ?: parentId
                 CommunityThread(
                     account = state.account,
@@ -99,6 +121,8 @@ fun communities(states: List<AccountState>, selected: String?): List<CommunityTh
                     latestActivity = latest,
                     online = state.online,
                     groups = groups,
+                    others = others,
+                    listed = all != null,
                 )
             }
         }

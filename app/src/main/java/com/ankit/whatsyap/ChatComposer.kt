@@ -1,5 +1,6 @@
 package com.ankit.whatsyap
 
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.*
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -25,12 +26,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,16 +56,25 @@ internal fun mentionedMembers(numbers: List<String>, members: List<GroupMember>)
 internal fun ChatComposer(
     text: TextFieldState, state: AccountState, chat: Chat, reply: String?, quoted: Message?,
     media: MediaActions?, active: Boolean, saving: Boolean, focus: FocusRequester,
-    cancelReply: () -> Unit, unavailable: (Int) -> Unit, send: () -> Unit,
+    cancelReply: () -> Unit, unavailable: (Int) -> Unit,
+    link: LinkDraft? = null, stickers: (() -> Unit)? = null, send: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
     val hasText by remember { derivedStateOf { text.text.isNotBlank() } }
     val pasteReceiver = rememberMediaPasteReceiver(media, enabled = active && !saving)
     val members = if (chat.groupChat && state.account.live) mentionMembers(text, state, chat.id) else emptyList()
-    if (active) MentionSuggestions(text, members)
+    if (active) MentionSuggestions(text, members, state, chat.id)
+    val voice = media?.voice
+    val recording = voice != null && voice.mode != VoiceRecorder.Mode.Idle
+    val held = voice?.mode == VoiceRecorder.Mode.Held
+    val drag = remember { HoldDrag() }
+    var tooShort by remember { mutableIntStateOf(0) }
+    if (tooShort > 0) RecordHint(tooShort) { tooShort = 0 }
     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Bottom) {
+        if (voice != null && recording) VoiceBar(voice, drag, Modifier.weight(1f))
+        else {
         ChatButton(Icons.Rounded.Add, stringResource(R.string.chat_attach),
             colors.secondaryContainer, colors.onSecondaryContainer, 56.dp) {
             keyboard?.hide()
@@ -81,7 +93,7 @@ internal fun ChatComposer(
                     }, quoted?.let { words.messageWords(it, state.contacts).plainStyle(state.contacts) } ?: earlier,
                         LocalWaColors.current, composer = true)
                     // The button keeps its full touch area. Only the small circle inside is drawn.
-                    IconButton(cancelReply, Modifier.align(Alignment.TopEnd)) {
+                    IconButton(cancelReply, shapes = IconButtonDefaults.shapes(), modifier = Modifier.align(Alignment.TopEnd)) {
                         Box(Modifier.size(21.dp).background(colors.secondaryContainer, CircleShape), Alignment.Center) {
                             Icon(Icons.Rounded.Close, stringResource(R.string.chat_cancel_reply), Modifier.size(13.dp),
                                 tint = colors.onSecondaryContainer)
@@ -89,14 +101,20 @@ internal fun ChatComposer(
                     }
                 }
             }
+            if (link != null) LinkDraftRow(link)
             val showCamera = !hasText && media != null && active
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                    .padding(start = 16.dp, end = if (showCamera) 4.dp else 16.dp, top = 4.dp, bottom = 4.dp),
+                    .padding(start = if (stickers != null) 4.dp else 16.dp, end = if (showCamera) 4.dp else 16.dp,
+                        top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (stickers != null) IconButton({ keyboard?.hide(); stickers() }, shapes = IconButtonDefaults.shapes(), enabled = active && !saving) {
+                    Icon(Icons.Rounded.EmojiEmotions, stringResource(R.string.stickers_open), tint = colors.onSurfaceVariant)
+                }
                 val label = stringResource(R.string.chat_input_placeholder)
-                val names = remember(members) { members.associate { it.first to it.second } }
+                val tagged = SpanStyle(color = colors.primary, fontWeight = FontWeight.Medium)
+                val names = remember(members) { members.associate { it.first.jid.substringBefore('@') to it.second } }
                 BasicTextField(text, Modifier.weight(1f).focusRequester(focus)
                     .contentReceiver(pasteReceiver)
                     .semantics { contentDescription = label }, readOnly = !active || saving,
@@ -107,7 +125,10 @@ internal fun ChatComposer(
                     // The text keeps the number that WhatsApp needs. Only its look is the name.
                     outputTransformation = if (names.isEmpty()) null else OutputTransformation {
                         MENTION.findAll(asCharSequence().toString()).toList().asReversed().forEach { match ->
-                            names[match.groupValues[1]]?.let { replace(match.range.first, match.range.last + 1, "@$it") }
+                            names[match.groupValues[1]]?.let { name ->
+                                replace(match.range.first, match.range.last + 1, "@$name")
+                                addStyle(tagged, match.range.first, match.range.first + name.length + 1)
+                            }
                         }
                     },
                     decorator = { field ->
@@ -124,70 +145,128 @@ internal fun ChatComposer(
                     enter = fadeIn(MaterialTheme.motionScheme.fastEffectsSpec()) +
                         scaleIn(MaterialTheme.motionScheme.fastSpatialSpec(), initialScale = 0.8f),
                     exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec()) +
-                        scaleOut(MaterialTheme.motionScheme.fastEffectsSpec(), targetScale = 0.8f),
+                        scaleOut(MaterialTheme.motionScheme.fastSpatialSpec(), targetScale = 0.8f),
                 ) {
-                    IconButton({ keyboard?.hide(); media?.camera?.invoke() }, enabled = active && !saving) {
+                    IconButton({ keyboard?.hide(); media?.camera?.invoke() }, shapes = IconButtonDefaults.shapes(), enabled = active && !saving) {
                         Icon(Icons.Rounded.PhotoCamera, stringResource(R.string.media_camera), tint = colors.onSurfaceVariant)
                     }
                 }
             }
         }
+        }
         val interaction = remember { MutableInteractionSource() }
         val pressed by interaction.collectIsPressedAsState()
+        val motion = MaterialTheme.motionScheme
         val corner by androidx.compose.animation.core.animateDpAsState(
-            if (pressed) 28.dp else 18.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "composer")
-        Box(Modifier.size(56.dp).clip(RoundedCornerShape(corner)).background(colors.primary)
-            .clickable(interactionSource = interaction, indication = ripple(), enabled = active && !saving) {
-                if (hasText) send()
-                else if (media != null) media.record()
-                else unavailable(R.string.chat_record_voice_note)
-            }, contentAlignment = Alignment.Center) {
-            val motion = MaterialTheme.motionScheme
-            AnimatedContent(hasText, transitionSpec = {
-                (scaleIn(motion.fastSpatialSpec(), initialScale = .78f) + fadeIn(motion.fastEffectsSpec())) togetherWith
-                    (scaleOut(motion.fastEffectsSpec(), targetScale = .78f) + fadeOut(motion.fastEffectsSpec()))
-            }, label = "composer_right_actions") { sending ->
-                if (sending) Icon(Icons.AutoMirrored.Rounded.Send,
-                    stringResource(R.string.send_as, state.account.label), tint = colors.onPrimary)
-                else Icon(Icons.Rounded.Mic, stringResource(R.string.chat_record_voice_note), tint = colors.onPrimary)
+            if (pressed || held) 28.dp else 18.dp, motion.fastSpatialSpec(), label = "composer")
+        // The held button grows out from under the finger, so it is clear what is recording.
+        val grown by androidx.compose.animation.core.animateFloatAsState(
+            if (held) 1.35f else 1f, motion.fastSpatialSpec(), label = "record")
+        val record = stringResource(R.string.chat_record_voice_note)
+        val action = when {
+            voice != null && recording && !held -> Modifier.clickable(interaction, ripple()) { if (!voice.send()) tooShort++ }
+            hasText && !recording -> Modifier.clickable(interaction, ripple(), enabled = active && !saving, onClick = send)
+            voice != null -> Modifier.holdToRecord(voice, drag, { active && !saving && media.canRecord() }) { tooShort++ }
+                // A screen reader can't hold and slide. Its action records hands-free.
+                .semantics { role = Role.Button; onClick(record) { if (media.canRecord()) voice.start(held = false); true } }
+            else -> Modifier.clickable(interaction, ripple(), enabled = active) { unavailable(R.string.chat_record_voice_note) }
+        }
+        Box(contentAlignment = Alignment.BottomCenter) {
+            val hint = remember { MutableTransitionState(false) }.apply { targetState = held }
+            if (hint.currentState || !hint.isIdle) androidx.compose.ui.window.Popup(Alignment.BottomCenter,
+                androidx.compose.ui.unit.IntOffset(0, with(androidx.compose.ui.platform.LocalDensity.current) { -80.dp.roundToPx() })) {
+                LockHint(hint, drag)
+            }
+            Box(Modifier.graphicsLayer { scaleX = grown; scaleY = grown }.size(56.dp).clip(RoundedCornerShape(corner))
+                .background(colors.primary).then(action), contentAlignment = Alignment.Center) {
+                AnimatedContent(hasText || (recording && !held), transitionSpec = {
+                    (scaleIn(motion.fastSpatialSpec(), initialScale = .78f) + fadeIn(motion.fastEffectsSpec())) togetherWith
+                        (scaleOut(motion.fastSpatialSpec(), targetScale = .78f) + fadeOut(motion.fastEffectsSpec()))
+                }, label = "composer_right_actions") { sending ->
+                    if (sending) Icon(Icons.AutoMirrored.Rounded.Send,
+                        stringResource(R.string.send_as, state.account.label), tint = colors.onPrimary)
+                    else Icon(Icons.Rounded.Mic, record, tint = colors.onPrimary)
+                }
             }
         }
     }
 }
 
-/** Number to name for everyone in the group. The roster is only asked for once an "@" is typed. */
+/** Shown after a press too short to be a voice note. */
 @Composable
-private fun mentionMembers(text: TextFieldState, state: AccountState, chatId: String): List<Pair<String, String>> {
+private fun RecordHint(times: Int, done: () -> Unit) {
+    LaunchedEffect(times) { kotlinx.coroutines.delay(2_500); done() }
+    Text(stringResource(R.string.voice_hold_hint), Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(8.dp))
+        .background(MaterialTheme.colorScheme.inverseSurface).padding(horizontal = 16.dp, vertical = 8.dp)
+        .semantics { liveRegion = LiveRegionMode.Polite },
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.inverseOnSurface)
+}
+
+/** Everyone else in the group, with the name to show. The roster is only asked for once an "@" is typed. */
+@Composable
+private fun mentionMembers(text: TextFieldState, state: AccountState, chatId: String): List<Pair<GroupMember, String>> {
     val wanted by remember(text) { derivedStateOf { '@' in text.text } }
     val profiles = LocalPeerProfiles.current[state.account.id]
-    val roster by produceState(emptyList<GroupMember>(), wanted, profiles, chatId) {
+    val roster by produceState(emptyList<GroupMember>(), wanted, profiles, chatId, state.online) {
         if (wanted && value.isEmpty()) value = profiles?.details(chatId)?.members.orEmpty().filterNot { it.mine }
     }
     return remember(roster, state.contacts) {
-        roster.map { it.jid.substringBefore('@') to it.contact(state).displayName.removePrefix("~") }
+        roster.map { it to it.contact(state).displayName.removePrefix("~") }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MentionSuggestions(text: TextFieldState, members: List<Pair<GroupMember, String>>, state: AccountState, chatId: String) {
+    val query = mentionQuery(text.text, text.selection.takeIf { it.collapsed }?.start ?: -1) ?: return
+    val matches = remember(query.second, members) {
+        members.filter { (member, name) ->
+            query.second.isEmpty() || member.jid.startsWith(query.second) ||
+                name.split(' ').any { it.startsWith(query.second, ignoreCase = true) }
+        }.take(5)
+    }
+    // Only people who are in the group appear here, so an empty roster means it isn't known yet.
+    val everyone = members.isNotEmpty() && "all".startsWith(query.second, ignoreCase = true)
+    if (matches.isEmpty() && !everyone) return
+    fun insert(word: String) = text.edit {
+        val end = query.first + 1 + query.second.length
+        if (end <= length && charAt(query.first) == '@') {
+            replace(query.first, end, "@$word ")
+            selection = TextRange(query.first + word.length + 2)
+        }
+    }
+    val rows = matches.size + if (everyone) 1 else 0
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 6.dp), Arrangement.spacedBy(2.dp)) {
+        if (everyone) MentionRow(true, matches.isEmpty(), "@all", stringResource(R.string.mention_all), { insert("all") }) {
+            Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) {
+                Icon(Icons.Rounded.Groups, null, tint = MaterialTheme.colorScheme.onPrimary)
+            }
+        }
+        matches.forEachIndexed { index, (member, name) ->
+            val at = index + if (everyone) 1 else 0
+            MentionRow(at == 0, at == rows - 1, name, member.phone?.let(::formatPhoneFromJid)?.takeIf { it != name },
+                { insert(member.jid.substringBefore('@')) }) { MentionFace(member, state, chatId) }
+        }
     }
 }
 
 @Composable
-private fun MentionSuggestions(text: TextFieldState, members: List<Pair<String, String>>) {
-    val query = mentionQuery(text.text, text.selection.takeIf { it.collapsed }?.start ?: -1) ?: return
-    val matches = remember(query.second, members) {
-        members.filter { (number, name) ->
-            query.second.isEmpty() || number.startsWith(query.second) ||
-                name.split(' ').any { it.startsWith(query.second, ignoreCase = true) }
-        }.take(5)
-    }
-    if (matches.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(20.dp))
-        .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        for ((number, name) in matches) Text(name, Modifier.fillMaxWidth().clickable {
-            text.edit {
-                val end = query.first + 1 + query.second.length
-                if (end <= length && charAt(query.first) == '@') {
-                    replace(query.first, end, "@$number ")
-                    selection = TextRange(query.first + number.length + 2)
-                }
-            }
-        }.heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 20.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+private fun MentionFace(member: GroupMember, state: AccountState, chatId: String) {
+    val face = state.contacts.canonicalKey(member.jid)
+    PeerAvatar(face, AvatarPlaceholderGlyph.PERSON, 40.dp, Modifier.clip(CircleShape),
+        groupSenderBubbleTint(face, MaterialTheme.colorScheme.primary, LocalWaColors.current.isDark).scheme, state.account.id, chatId)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun MentionRow(first: Boolean, last: Boolean, name: String, detail: String?, pick: () -> Unit, face: @Composable () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().clip(profileRowShape(first, last)).background(scheme.surfaceContainerHigh).clickable(onClick = pick)
+        .heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        face()
+        Column {
+            Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1)
+        }
     }
 }

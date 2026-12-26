@@ -16,7 +16,7 @@ internal class LinkStatus(
     val saved: Boolean = false,
 )
 
-internal class LinkedAccounts(app: Application, scope: CoroutineScope, val host: WebHost) {
+internal class LinkedAccounts(app: Application, private val scope: CoroutineScope, val host: WebHost) {
     private val slots = List(4) { LinkSlot(app, it, scope, host) }
     val accounts = combine(slots.map { it.inbox }) { states -> states.filterNotNull() }
     suspend fun restored(): Boolean {
@@ -34,6 +34,13 @@ internal class LinkedAccounts(app: Application, scope: CoroutineScope, val host:
 
     fun find(id: String) = slots.firstNotNullOfOrNull { it.writer?.takeIf { w -> w.account.id == id } }
     fun onlineSession(id: String): WebConnection? = slots.firstNotNullOfOrNull { it.onlineSession(id) }
+    /** Also while it is offline, when only what is saved on this phone can be read. */
+    fun session(id: String): WebConnection? = slots.firstNotNullOfOrNull { it.session(id) }
+    /** Outlives the screen, because closing the app closes its chat too. */
+    fun leaveChat(key: ThreadKey, wanted: () -> Boolean) {
+        val followed = session(key.accountId)?.followed ?: return
+        scope.launch { optionalWork("closed chat") { followed.leave(key.chatId, wanted) } }
+    }
     /** For work started by a notification, when the process may only just be starting. */
     suspend fun awaitWriter(id: String): AccountWriter? {
         accounts.first { rows -> rows.any { it.account.id == id } }
@@ -88,8 +95,8 @@ internal class LinkSlot(
     var writer: AccountWriter? = null
         private set
     private var activeWeb: WebConnection? = null
-    fun onlineSession(id: String): WebConnection? =
-        activeWeb?.takeIf { it.accountId == id && it.state.value == WebState.Online }
+    fun session(id: String): WebConnection? = activeWeb?.takeIf { it.accountId == id }
+    fun onlineSession(id: String): WebConnection? = session(id)?.takeIf { it.state.value == WebState.Online }
 
     private var pendingWeb: WebConnection? = null
     private var desiredPairPhone: String? = null
@@ -196,6 +203,7 @@ internal class LinkSlot(
                             writer = session
                             activeWeb = web
                             launch { web.deliverMessages() }
+                            launch { web.deliverStatuses() }
                             launch { web.deliverReads() }
                             launch { observeInbox(web, account, attempts) }
                             host?.let { launch { it.observe(web, session) } }
@@ -241,7 +249,7 @@ internal class LinkSlot(
             web.store.appearance(),
             web.state,
             web.store.statuses(),
-            web.store.contacts().distinctUntilChanged().map(::ContactBook),
+            web.store.contacts().distinctUntilChanged().map(::ContactBook).flowOn(Dispatchers.Default),
         ) { rows, look, state, statuses, contacts ->
             val display = look?.let { account.copy(label = it.label, color = it.color) } ?: account
             AccountState(display, state == WebState.Online, rows, statuses, contacts = contacts)

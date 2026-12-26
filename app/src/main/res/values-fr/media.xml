@@ -10,7 +10,6 @@
     <string name="media_queue_error">Mise en attente impossible. Vérifiez le stockage et l’accès au compte.</string>
     <string name="media_fetch_error">Fichier indisponible. Vérifiez la connexion et l’espace libre.</string>
     <string name="media_preview_error">Aperçu de ce format indisponible sur cet appareil.</string>
-    <string name="media_stop">Arrêter</string>
     <string name="media_play">Lire</string>
     <string name="media_pause">Pause</string>
     <string name="media_toggle">Lecture / Pause</string>

@@ -5,11 +5,9 @@ package com.ankit.whatsyap
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -52,24 +50,16 @@ private fun dateLabel(day: LocalDate): String {
     }
 }
 
-internal fun isFarFromNewestMessages(firstIndex: Int, firstOffset: Int, viewportHeight: Int): Boolean =
-    firstIndex > 2 || (viewportHeight > 0 && firstOffset > viewportHeight / 2)
+/** Nearer than this a new message is followed. Further up the button shows instead. */
+internal fun isFarFromNewestMessages(firstIndex: Int, firstOffset: Int, viewportHeight: Int, rowHeight: Int): Boolean =
+    viewportHeight > 0 && firstIndex * rowHeight + firstOffset > viewportHeight / 2
 
 @Composable
 internal fun ScrollToLatestFab(
-    listState: LazyListState,
+    latest: LatestMessage,
     hidden: Boolean,
-    onClick: () -> Unit
 ) {
-    val showScrollToBottom by remember(listState) {
-        derivedStateOf {
-            isFarFromNewestMessages(
-                firstIndex = listState.firstVisibleItemIndex,
-                firstOffset = listState.firstVisibleItemScrollOffset,
-                viewportHeight = listState.layoutInfo.viewportSize.height
-            )
-        }
-    }
+    val showScrollToBottom by remember(latest) { derivedStateOf { latest.offersJump } }
     // M3 Expressive small FAB: tonal secondary container, springs in and out
     // with the theme's motion scheme, and its corners round off while pressed
     // like the send button.
@@ -81,7 +71,7 @@ internal fun ScrollToLatestFab(
             initialScale = 0.6f
         ) + fadeIn(scrollFabMotion.fastEffectsSpec()),
         exit = scaleOut(
-            animationSpec = scrollFabMotion.fastEffectsSpec(),
+            animationSpec = scrollFabMotion.fastSpatialSpec(),
             targetScale = 0.6f
         ) + fadeOut(scrollFabMotion.fastEffectsSpec())
     ) {
@@ -93,7 +83,7 @@ internal fun ScrollToLatestFab(
             label = "scroll_fab_corner"
         )
         SmallFloatingActionButton(
-            onClick = onClick,
+            onClick = latest::glide,
             interactionSource = scrollFabInteraction,
             shape = RoundedCornerShape(scrollFabCorner),
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -182,34 +172,4 @@ internal fun UnreadMessagesDividerPill(unreadCount: Int) {
             color = scheme.outlineVariant
         )
     }
-}
-
-/**
- * Scroll offset that lifts the unread line's row from the bottom of the screen up to just under
- * the header, before the row has been measured ([rowEstimatePx] stands in for its height). The
- * list is bottom-up, so a negative offset moves the row up. The list stops at the newest
- * message on its own, so a short run of unread messages simply opens at the bottom.
- */
-internal fun unreadLineStartOffset(viewportEnd: Int, topPadding: Int, rowEstimatePx: Int): Int {
-    if (viewportEnd <= 0) return 0
-    return -(viewportEnd - topPadding - rowEstimatePx).coerceAtLeast(0)
-}
-
-/**
- * Opens the chat with the unread line near the top of the screen and the newest messages under
- * it, like WhatsApp. Before, the line was put at the very bottom, which hid the new messages
- * below the screen. When all unread messages fit, this is just the bottom of the chat.
- */
-internal suspend fun LazyListState.scrollToUnreadLine(index: Int, rowEstimatePx: Int) {
-    val before = layoutInfo
-    scrollToItem(
-        index,
-        unreadLineStartOffset(before.viewportEndOffset, before.afterContentPadding, rowEstimatePx)
-    )
-    // The row is measured now: line its top up with the top of the message area exactly.
-    val info = layoutInfo
-    val row = info.visibleItemsInfo.firstOrNull { it.index >= index && it.size > 0 } ?: return
-    val visibleTop = info.viewportEndOffset - info.afterContentPadding
-    val gap = visibleTop - (row.offset + row.size)
-    if (gap != 0) scrollBy(-gap.toFloat())
 }

@@ -296,6 +296,8 @@ internal data class HomeFilterSegment(
     val label: String,
     val checked: Boolean,
     val onClick: () -> Unit,
+    /** Shown in place of the label, which then only screen readers use. */
+    val icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     /** Some chats in this filter have new messages: shows a small dot. */
     val hasNew: Boolean = false,
     /**
@@ -346,7 +348,9 @@ internal fun HomeFilterButtonGroup(segments: List<HomeFilterSegment>, reducedMot
                             Spacer(modifier = Modifier.width(8.dp))
                         }
                     }
-                    Text(
+                    if (segment.icon != null) Icon(segment.icon, segment.label, Modifier.size(20.dp),
+                        tint = segment.tone?.first?.takeUnless { segment.checked } ?: LocalContentColor.current)
+                    else Text(
                         text = segment.label,
                         style = if (segment.checked) MaterialTheme.typography.labelLargeEmphasized else MaterialTheme.typography.labelLarge,
                         maxLines = 1,
@@ -379,6 +383,8 @@ internal fun HomeFilterButtonGroup(segments: List<HomeFilterSegment>, reducedMot
                         val interaction = remember { MutableInteractionSource() }
                         Row(
                             modifier = Modifier
+                                // The touch height a ToggleButton reserves, so both kinds line up.
+                                .minimumInteractiveComponentSize()
                                 .heightIn(min = 40.dp)
                                 .clip(pillShape)
                                 .background(bg)

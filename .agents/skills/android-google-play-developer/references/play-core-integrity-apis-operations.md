@@ -73,7 +73,7 @@ Play-wide rules:
 
 ## Billing and monetization routing
 
-For digital products and subscriptions, use `android-play-billing-entitlements` and verify current Play Payments policy.
+For digital products and subscriptions, verify current Play Payments policy and the Play Billing documentation. WhatsYap sells nothing today.
 
 Play-wide checks:
 

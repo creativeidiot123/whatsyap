@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -93,12 +94,12 @@ private fun SearchBar(query: androidx.compose.foundation.text.input.TextFieldSta
     val label = stringResource(R.string.ui_home_appearance_search)
     val focus = remember { FocusRequester() }
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp).height(64.dp),
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp).height(52.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         HomeHeaderButton(close, stringResource(R.string.full_screen_status_viewer_back)) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, Modifier.size(22.dp))
         }
-        Row(Modifier.weight(1f).padding(8.dp).height(56.dp).clip(CircleShape)
+        Row(Modifier.weight(1f).padding(horizontal = 8.dp).height(48.dp).clip(CircleShape)
             .background(colors.surfaceContainerHigh).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_search), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
@@ -185,9 +186,10 @@ internal fun Inbox(
         }
     }
     BackHandler(selectedRows.isNotEmpty()) { selectedKeys = emptySet() }
+    val replaced = rememberReplaced(selectedRows.isNotEmpty() || searching)
     Column(Modifier.fillMaxSize().nestedScroll(header.nestedScrollConnection)) {
         if (selectedRows.isNotEmpty()) {
-            ChatSelectionBar(
+            Box(Modifier.arriving().inPlaceOf(header.state)) { ChatSelectionBar(
                 selectedRows = selectedRows,
                 onClearSelection = { selectedKeys = emptySet() },
                 onPinToggle = {
@@ -216,11 +218,11 @@ internal fun Inbox(
                 },
                 onClearChat = if (selectedRows.size == 1) ({ clearTarget = selectedRows.single().key }) else null,
                 onDeleteChats = { deleteTargets = selectedRows.map { it.key } },
-            )
+            ) }
         } else if (searching) {
-            SearchBar(search) { search.edit { replace(0, length, "") }; searching = false }
+            Box(Modifier.arriving().inPlaceOf(header.state)) { SearchBar(search) { search.edit { replace(0, length, "") }; searching = false } }
         } else {
-            Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)) {
+            Column((if (replaced) Modifier.arriving() else Modifier).padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)) {
                 Row(Modifier.fillMaxWidth().height(52.dp), Arrangement.spacedBy(8.dp, Alignment.End),
                     Alignment.CenterVertically) {
                     Text(stringResource(R.string.nav_chats), Modifier.weight(1f).graphicsLayer {
@@ -304,7 +306,7 @@ internal fun Inbox(
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(4.dp))
-                    Button(onClick = picker) {
+                    Button(onClick = picker, shapes = ButtonDefaults.shapes()) {
                         Text(stringResource(R.string.link_title))
                     }
                 }
@@ -335,6 +337,7 @@ internal fun Inbox(
                         add(HomeFilterSegment(
                             key = account.id,
                             label = account.label,
+                            icon = Icons.Rounded.Person,
                             checked = active,
                             onClick = { select(if (active) null else account.id) },
                             hasNew = state.unread > 0,
@@ -359,7 +362,7 @@ internal fun Inbox(
                 HomeFilterBar(segments, reducedMotion = false, onEditFilters = { edit = true })
             }
             if (accounts.any { it.loading && (selected == null || selected == it.account.id) }) item("loading") {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                LinearWavyProgressIndicator(Modifier.fillMaxWidth().noRoom())
             } else if (gated) item("locked") { LockGate(unlocked = unlock) }
             else if (accounts.isNotEmpty() && visible.isEmpty() && hits.isEmpty()) item("empty") {
                 Text(stringResource(when {
@@ -375,7 +378,7 @@ internal fun Inbox(
                     selectedKeys = if (isSelected) selectedKeys - row.key else selectedKeys + row.key
                 }
                 ChatRow(row, isSelected, activeThread == row.key, selectedKeys.isNotEmpty(),
-                    Modifier.animateItem(), open = {
+                    movingRow(), open = {
                         if (selectedKeys.isEmpty()) open(row.key) else toggleSelect()
                     }, select = ::toggleSelect)
             }
@@ -395,7 +398,7 @@ internal fun Inbox(
                 Text(stringResource(R.string.home_filter_unread), Modifier.weight(1f))
                 Switch(showUnread, { onSetShowUnread(it); if (!it && filter == Filter.Unread) filter = Filter.All })
             }
-            TextButton({ edit = false; picker() }) { Text(stringResource(R.string.ui_home_accounts)) }
+            TextButton({ edit = false; picker() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ui_home_accounts)) }
         }
     }
     if (showTheme) {
@@ -456,7 +459,7 @@ internal fun Inbox(
 }
 
 @Composable
-private fun MessageHitRow(hit: MessageHit, open: () -> Unit) {
+internal fun MessageHitRow(hit: MessageHit, open: () -> Unit) {
     val words = LocalResources.current
     val contacts = hit.row.contacts
     val preview = remember(hit, words) { words.messageWords(hit.message, contacts).plainStyle(contacts) }
@@ -499,7 +502,7 @@ private fun NewChatSheet(
                 overflow = TextOverflow.Ellipsis,
             )
             if (live.isNotEmpty() && (items.isNotEmpty() || query.isNotEmpty())) {
-                TextButton(onClick = { enterNumber = !enterNumber }) {
+                TextButton(onClick = { enterNumber = !enterNumber }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(if (enterNumber) R.string.close else R.string.contacts_enter_number))
                 }
             }
@@ -514,7 +517,7 @@ private fun NewChatSheet(
             placeholder = { Text(stringResource(R.string.contacts_search_placeholder), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp)) },
             trailingIcon = if (query.isNotEmpty()) ({
-                IconButton(onClick = { search.edit { replace(0, length, "") } }) {
+                IconButton(onClick = { search.edit { replace(0, length, "") } }, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.Rounded.Close, stringResource(R.string.ui_home_clear_search))
                 }
             }) else null,
@@ -577,7 +580,7 @@ private fun DirectChat(
                         try { direct(state.account.id, phone)?.let(open) } finally { saving = false }
                     }
                 }
-            }, enabled = phone != null && !saving) {
+            }, shapes = ButtonDefaults.shapes(), enabled = phone != null && !saving) {
                 Text(stringResource(R.string.link_open_as, state.account.label))
             }
         }
@@ -592,7 +595,6 @@ internal fun ChatRow(
 ) {
     val (account, summary, online) = row
     val chat = summary.chat
-    val delivery = summary.latestDelivery
     val scheme = MaterialTheme.colorScheme
     val unread = chat.unread > 0
     val offline = stringResource(R.string.home_offline)
@@ -635,45 +637,20 @@ internal fun ChatRow(
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (account.color == 0) Text(account.label, style = MaterialTheme.typography.labelSmall,
-                color = scheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (chat.groupChat) {
+                    Icon(Icons.Outlined.Group, null, Modifier.size(18.dp), tint = scheme.onSurfaceVariant)
+                    Spacer(Modifier.width(4.dp))
+                }
                 Text(row.displayTitle, Modifier.weight(1f), style = if (unread)
-                    MaterialTheme.typography.titleMediumEmphasized.copy(fontWeight = FontWeight.Bold)
+                    MaterialTheme.typography.titleMediumEmphasized
                     else MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.width(12.dp))
                 Text(inboxTime(chat.updated), style = if (unread) MaterialTheme.typography.labelMediumEmphasized
                     else MaterialTheme.typography.labelMedium, color = if (unread) scheme.primary else scheme.onSurfaceVariant)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val draft = chat.draft.isNotBlank()
-                val outgoing = delivery != null && delivery != Delivery.Incoming
-                if (!draft && outgoing) {
-                    if (delivery == Delivery.Failed) {
-                        Icon(Icons.Rounded.ErrorOutline, stringResource(R.string.link_retry), Modifier.size(16.dp), tint = scheme.error)
-                    } else if (delivery == Delivery.Unconfirmed) {
-                        Icon(Icons.AutoMirrored.Rounded.HelpOutline, stringResource(R.string.link_uncertain), Modifier.size(16.dp))
-                    } else {
-                        ReceiptGlyph(receiptLevelOf(delivery.name), scheme.onSurfaceVariant, stringResource(delivery.label))
-                    }
-                    Spacer(Modifier.width(4.dp))
-                }
-                val draftPrefix = stringResource(R.string.home_draft)
-                val words = LocalResources.current
-                val preview = remember(summary, row.contacts, words) {
-                    words.summaryWords(summary, row.contacts).plainStyle(row.contacts)
-                }
-                Text(buildAnnotatedString {
-                    if (draft) {
-                        withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.Medium)) { append(draftPrefix) }
-                        append(chat.draft)
-                    } else {
-                        val lastAuthor = row.displayLastAuthor
-                        if (chat.groupChat && !outgoing && lastAuthor != null) append(lastAuthor + ": ")
-                        append(preview)
-                    }
-                }, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, color = if (unread && !draft) scheme.onSurface else scheme.onSurfaceVariant)
+                RowPreview(row, MaterialTheme.typography.bodyMedium, 16.dp, Modifier.weight(1f))
                 if (!online) Icon(Icons.Rounded.CloudOff, offline, Modifier.size(15.dp))
                 if (chat.isMutedNow()) {
                     Spacer(Modifier.width(4.dp))

@@ -51,7 +51,7 @@ class DailySyncTest {
         assertEquals("Friends", dao.find(chat)?.title)
         assertEquals(1, dao.find(chat)?.unread)
         assertTrue(dao.receipts().first().isEmpty())
-        dao.readVisible(chat, listOf("new", "old", "mine"))
+        dao.readAll(chat)
         assertEquals("new", dao.receipts().first().single().id)
         dao.finishReceipts(chat, listOf("new"))
         assertTrue(dao.receipts().first().isEmpty())
@@ -80,7 +80,7 @@ class DailySyncTest {
         assertEquals(1, dao.find(chat)?.unread)
         dao.expire(201)
         assertEquals(0, dao.find(chat)?.unread)
-        dao.readVisible(chat, listOf("exp"))
+        dao.readAll(chat)
         assertTrue(dao.receipts().first().isEmpty())
     }
 
@@ -95,11 +95,13 @@ class DailySyncTest {
         assertEquals(0L, dao.find(chat)?.mutedUntil)
     }
 
-    @Test fun unreadRowsOutsideTheViewportStayUnread() = runBlocking {
+    @Test fun aReadChatQueuesEachReceiptOnceUntilItIsReadElsewhere() = runBlocking {
         dao.receive(listOf(record(0, "a", "first"), record(0, "b", "second")), 1000)
-        repeat(2) { dao.readVisible(chat, listOf("a", "unknown")) }
+        repeat(2) { dao.readAll(chat) }
+        assertEquals(0, dao.find(chat)?.unread)
+        assertEquals(listOf("a", "b"), dao.receipts().first().map { it.id })
+        dao.receive(listOf(record(0, "c", "third")), 1000)
         assertEquals(1, dao.find(chat)?.unread)
-        assertEquals("a", dao.receipts().first().single().id)
         dao.receive(listOf(record(11, "true", at = 200)), 1000)
         assertTrue(dao.receipts().first().isEmpty())
         assertEquals(0, dao.find(chat)?.unread)
@@ -108,11 +110,11 @@ class DailySyncTest {
     @Test fun failedReceiptsCannotBlockLaterPages() = runBlocking {
         val ids = (1..100).map(Int::toString)
         dao.receive(ids.map { record(0, it, "first") }, 1000)
-        dao.readVisible(chat, ids)
+        dao.readAll(chat)
         val dm = "700@lid"
         dao.receive(listOf(ChatEvent.Received(Message(dm, "ok", 100, "second", dm,
             Delivery.Incoming), dm, false)), 1000)
-        dao.readVisible(dm, listOf("ok"))
+        dao.readAll(dm)
         val calls = mutableListOf<String>()
         val web = object : WebConnection {
             override val store = dao

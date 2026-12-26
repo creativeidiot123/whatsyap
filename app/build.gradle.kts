@@ -70,6 +70,11 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
+        // As quick as a release, but signed like debug, so it installs over a debug build and keeps the linked accounts.
+        create("fast") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+        }
     }
 
     compileOptions {
@@ -93,7 +98,7 @@ androidComponents {
         "x86_64" to 3,
     )
     onVariants { variant ->
-        val suffix = if (variant.buildType == "debug") "-debug" else ""
+        val suffix = if (variant.buildType == "release") "" else "-${variant.buildType}"
         variant.outputs.forEach { output ->
             val abiFilter = output.filters.find {
                 it.filterType == com.android.build.api.variant.FilterConfiguration.FilterType.ABI
@@ -120,6 +125,8 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.6.0-alpha03")
     implementation("com.materialkolor:material-kolor-material3:6.1.0")
     implementation("androidx.graphics:graphics-shapes:1.1.0")
+    implementation("androidx.compose.material3.adaptive:adaptive-navigation3:1.3.0")
+    implementation("androidx.navigation3:navigation3-ui:1.2.2")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.activity:activity-compose:1.13.1")

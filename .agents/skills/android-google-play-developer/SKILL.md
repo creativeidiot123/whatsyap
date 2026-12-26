@@ -11,7 +11,6 @@ This skill is a release and compliance owner, not a substitute for legal advice 
 
 For overlapping work also read:
 
-- `android-play-billing-entitlements` for purchases, subscriptions, acknowledgement, RTDN, and entitlement reconciliation;
 - `android-security-privacy-identity` for Play Integrity request binding, server verification, identity, permissions, and security boundaries;
 - `android-gradle-di-release` for Gradle, variants, signing configuration, R8, CI, and artifact creation;
 - `android-performance-release` for app performance diagnosis and release optimization;

@@ -92,7 +92,7 @@ State:
 val state by viewModel.state.collectAsStateWithLifecycle()
 ```
 
-Effects should be collected in a lifecycle-aware coroutine. Use the project’s helper if present (Destination: `CollectLatestWithLifecycle(flow) { ... }` in `ui/components/LifecycleEffects.kt`). The underlying safe shape is:
+Effects should be collected in a lifecycle-aware coroutine. Use the project’s helper if present (WhatsYap has none and shows errors from state, `InboxModel.report`, so prefer state over a new effect stream). The safe shape is:
 
 ```kotlin
 val lifecycleOwner = LocalLifecycleOwner.current

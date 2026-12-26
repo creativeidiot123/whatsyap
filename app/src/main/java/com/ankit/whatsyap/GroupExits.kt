@@ -14,10 +14,10 @@ internal val Chat.canLeave get() = groupChat && !isCommunityParent && !isDefault
 internal val GroupExit?.confirmed get() = this == GroupExit.Left || this == GroupExit.LeftUnsaved
 internal val GroupExit?.readOnly get() = this == GroupExit.Leaving || confirmed
 
-private val groupAddress = Regex("[0-9]+(-[0-9]+)?@g[.]us")
+internal val groupAddress = Regex("[0-9]+(-[0-9]+)?@g[.]us")
 
 // Opened on IO beside the slot database. A marker records an acknowledged exit,
-// not general membership. Only a fresh roster identifying this account can undo it.
+// not general membership. Only a fresh roster or group list with this account in it, or a confirmed join, can undo it.
 internal class GroupExits(private val directory: File) {
     private val current = MutableStateFlow(directory.list().orEmpty()
         .filter(groupAddress::matches).associateWith { GroupExit.Left })

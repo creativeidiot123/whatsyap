@@ -158,8 +158,10 @@ class WebSessionTest {
             assertNull(WebNative.setting(0, handles[1], "identity", "", byteArrayOf()))
             assertNull(WebNative.setting(1, handles[1], "privacy", "", byteArrayOf()))
             assertEquals(0, WebNative.network(1, handles[1], 1))
-            assertEquals(0, WebNative.send(1, handles[1], "123@g.us", "x", "offline", "", "", "", "", 0, 0))
-            assertEquals(0, WebNative.send(1, handles[1], "123@g.us", "x", "offline", "q", "12@lid", "quoted", "13@lid", 86400, 1))
+            assertEquals(0, WebNative.send(1, handles[1], "123@g.us", "x", "offline", "", "", "", "", "", 0, 0, false))
+            assertNull(WebNative.ask(1, handles[1], """{"do":"channels"}"""))
+            assertNull(WebNative.ask(0, handles[1], """{"do":"channels"}"""))
+            assertEquals(0, WebNative.send(1, handles[1], "123@g.us", "x", "offline", "q", "12@lid", "quoted", "13@lid", "", 86400, 1, false))
             val media = File(root, "sample").apply { writeText("data") }
             val ticket = java.nio.ByteBuffer.allocate(107).put(1).putLong(4).put(ByteArray(96)).put("/v".encodeToByteArray()).array()
             val gate = MediaClaim(kotlinx.coroutines.Job()) { error("Offline claim") }
@@ -167,9 +169,9 @@ class WebSessionTest {
             assertEquals("data", media.readText())
             for (kind in 1..6) {
                 assertEquals(0, WebNative.sendMedia(1, handles[1], "123@g.us", "x", media.path,
-                    kind, "image/jpeg", "sample", "", 0, 0, 0, byteArrayOf(), "q", "12@lid", "quoted", 0, 0, gate))
+                    kind, "image/jpeg", "sample", "", 0, 0, 0, byteArrayOf(), "q", "12@lid", "quoted", 0, 0, "", gate))
             }
-            for (action in 0..29) {
+            for (action in 0..30) {
                 assertEquals(0, WebNative.signal(1, handles[1], "123@g.us", "12@lid", "x", action))
                 assertEquals(0, WebNative.signal(0, handles[1], "123@g.us", "12@lid", "x", action))
             }

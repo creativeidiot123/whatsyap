@@ -138,4 +138,35 @@ class CommunitiesTest {
         // Quiet subgroup has no messages yet (metadataOnly = true), so it stays out of the main Chats inbox.
         assertTrue(inbox(listOf(state), work.id).none { it.chat.id == quietSubId || it.chat.id == parentId })
     }
+
+    @Test
+    fun groupsNotJoinedAreListedApartAndJoinedOnesNeverAre() {
+        fun group(id: String, change: Chat.() -> Chat = { this }) =
+            ChatSummary(Chat(id, id, groupChat = true, parentGroupId = "9@g.us").change(), null, null, null)
+        val state = AccountState(work, true, listOf(
+            ChatSummary(Chat("9@g.us", "School", groupChat = true, isCommunityParent = true), null, null, null),
+            group("1@g.us") { copy(updated = 5) }, group("2@g.us") { copy(updated = 90, pinned = true) },
+            group("3@g.us") { copy(archived = true) }, group("4@g.us") { copy(locked = true) },
+        ), exits = mapOf("2@g.us" to GroupExit.Left))
+        val listed = mapOf(ThreadKey(work.id, "9@g.us") to
+            listOf("1", "2", "3", "4", "6", "5").map { CommunityGroup("$it@g.us", "Group $it", 8) })
+        val school = communities(listOf(state), null, listed).single()
+        // A group that was left can be joined again, but only while the community lists it.
+        assertEquals(listOf("1@g.us"), school.groups.map { it.chat.id })
+        assertEquals(listOf("2@g.us", "5@g.us", "6@g.us"), school.others.map { it.id })
+        assertTrue(inbox(listOf(state), null).any { it.chat.id == "2@g.us" })
+        // Otherwise it comes after the joined ones, whatever is pinned or newer.
+        val unlisted = communities(listOf(state), null).single()
+        assertEquals(listOf("1@g.us", "2@g.us"), unlisted.groups.map { it.chat.id })
+        assertTrue(unlisted.others.isEmpty())
+        assertEquals(4, school.groupCount)
+        // An archived one too, but a locked one stays out of sight.
+        val gone = communities(listOf(state.copy(exits = mapOf("3@g.us" to GroupExit.Left, "4@g.us" to GroupExit.Left))), null, listed).single()
+        assertEquals(listOf("3@g.us", "5@g.us", "6@g.us"), gone.others.map { it.id })
+        // Without a stored community, the group that was left still gives it a name instead of a raw id.
+        val nameless = state.copy(summaries = state.summaries.filter { it.chat.id == "2@g.us" })
+        assertEquals("2@g.us", communities(listOf(nameless), null, listed).single().title)
+        // The same community in another account knows nothing of this list.
+        assertTrue(communities(listOf(state.copy(account = personal)), null, listed).single().others.isEmpty())
+    }
 }

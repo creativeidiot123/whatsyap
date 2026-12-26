@@ -3,11 +3,9 @@ package com.ankit.whatsyap
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.Base64
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.Image
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,6 +14,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.ui.Alignment
@@ -31,8 +30,6 @@ import java.io.File
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.scale
@@ -62,9 +59,12 @@ internal fun waveform(peaks: List<Int>): String {
     }.base64()
 }
 
+/** How wide this is in a message. Words in the same bubble must not be wider, or the space around it gets uneven. */
+internal val MediaKind.tileWidth get() = if (this == MediaKind.Sticker) 144.dp else 240.dp
+
 @Composable
 internal fun MediaSample(spec: MediaSpec, file: File, state: DownloadState, error: Boolean,
-                         onTap: () -> Unit, onCancel: () -> Unit, onLongPress: (() -> Unit)? = null) {
+                         onTap: () -> Unit, onCancel: () -> Unit, onLongPress: (() -> Unit)? = null, cell: Modifier? = null, round: Int = 0) {
     val ready = state == DownloadState.Ready
     val queued = state == DownloadState.Queued
     val busy = state is DownloadState.Downloading || state == DownloadState.Verifying
@@ -87,8 +87,8 @@ internal fun MediaSample(spec: MediaSpec, file: File, state: DownloadState, erro
         progress > 0 -> stringResource(R.string.storage_progress, progress)
         time.isEmpty() -> size
         else -> "$time · $size"
-    }
-    val fraction by animateFloatAsState(progress / 100f, tween(180), label = "media_progress")
+    }.let { if (spec.extra.gif && !busy) stringResource(R.string.note_gif) + " · " + it else it }
+    val fraction by animateFloatAsState(progress / 100f, ProgressIndicatorDefaults.ProgressAnimationSpec, label = "media_progress")
     val icon = when {
         busy -> Icons.Rounded.Close
         error -> Icons.Rounded.Refresh
@@ -99,9 +99,9 @@ internal fun MediaSample(spec: MediaSpec, file: File, state: DownloadState, erro
     val shape = RoundedCornerShape(15.dp)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) .98f else 1f, tween(100), label = "media_press")
-    val modifier = Modifier.width(if (sticker) 144.dp else 240.dp).graphicsLayer { scaleX = scale; scaleY = scale }
-        .clip(shape).background(if (sticker) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh)
+    val scale by animateFloatAsState(if (pressed) .98f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "media_press")
+    val modifier = (cell ?: Modifier.width(spec.kind.tileWidth)).graphicsLayer { scaleX = scale; scaleY = scale }
+        .clip(if (cell == null) shape else RoundedCornerShape(3.dp)).background(if (sticker) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh)
         // Say what it is, then what a tap does. The parts inside stay silent, so neither gets lost.
         .semantics { if (visual) contentDescription = title; stateDescription = detail }
         .combinedClickable(interactionSource = interaction, indication = LocalIndication.current,
@@ -110,8 +110,8 @@ internal fun MediaSample(spec: MediaSpec, file: File, state: DownloadState, erro
         Box(Modifier.size(48.dp).background(Color.Black.copy(alpha = .60f), CircleShape),
             contentAlignment = Alignment.Center) {
             if (busy) {
-                if (progress > 0) CircularProgressIndicator({ fraction }, Modifier.size(44.dp), Color.White, 3.dp)
-                else CircularProgressIndicator(Modifier.size(44.dp), Color.White, 3.dp)
+                if (progress > 0) CircularWavyProgressIndicator({ fraction }, Modifier.size(44.dp), Color.White, Color.White.copy(alpha = .3f))
+                else CircularWavyProgressIndicator(Modifier.size(44.dp), Color.White, Color.White.copy(alpha = .3f))
             }
             Icon(icon, null, tint = Color.White)
         }
@@ -119,9 +119,9 @@ internal fun MediaSample(spec: MediaSpec, file: File, state: DownloadState, erro
     if (visual) {
         val aspect = if (spec.width > 0 && spec.height > 0)
             (spec.width.toFloat() / spec.height).coerceIn(.8f, 1.8f) else 4f / 3
-        Box(modifier.aspectRatio(aspect), contentAlignment = Alignment.Center) {
+        Box(if (cell == null) modifier.aspectRatio(aspect) else modifier, contentAlignment = Alignment.Center) {
             MediaThumbnail(spec, Modifier.fillMaxSize(), ContentScale.Crop)
-            val photo = if (ready && (spec.kind == MediaKind.Photo || sticker)) {
+            val photo = if (ready && spec.kind == MediaKind.Photo) {
                 val bitmap by produceState<Bitmap?>(null, file) {
                     value = withContext(Dispatchers.IO) {
                         try { decodePhoto(file, 640) }
@@ -131,12 +131,14 @@ internal fun MediaSample(spec: MediaSpec, file: File, state: DownloadState, erro
                 }
                 bitmap
             } else null
-            val opacity by animateFloatAsState(if (photo == null) 0f else 1f, tween(180), label = "media_reveal")
-            if (photo != null) Image(photo.asImageBitmap(), null, Modifier.fillMaxSize().alpha(opacity),
-                contentScale = if (sticker) ContentScale.Fit else ContentScale.Crop)
+            val opacity by animateFloatAsState(if (photo == null) 0f else 1f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "media_reveal")
+            if (photo != null) Image(photo.asImageBitmap(), null, Modifier.fillMaxSize().alpha(opacity), contentScale = ContentScale.Crop)
+            else if (sticker && ready) StickerImage(file, Modifier.fillMaxSize(), round = round)
             else if (!ready || spec.kind == MediaKind.Video) control()
-            else Icon(if (sticker) Icons.Rounded.EmojiEmotions else Icons.Rounded.Photo, null)
-            if (queued) IconButton(onCancel, Modifier.align(Alignment.TopEnd).background(Color.Black.copy(.60f), CircleShape)) {
+            else Icon(Icons.Rounded.Photo, null)
+            if (sticker && spec.extra.sound.isNotEmpty()) Icon(Icons.AutoMirrored.Rounded.VolumeUp, stringResource(R.string.stickers_sound),
+                Modifier.align(Alignment.BottomEnd).padding(4.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            if (queued) IconButton(onCancel, shapes = IconButtonDefaults.shapes(), modifier = Modifier.align(Alignment.TopEnd).background(Color.Black.copy(.60f), CircleShape)) {
                 Icon(Icons.Rounded.Close, stringResource(android.R.string.cancel), tint = Color.White)
             }
             if (!ready || spec.kind == MediaKind.Video) Text(detail, color = Color.White,
@@ -150,23 +152,13 @@ internal fun MediaSample(spec: MediaSpec, file: File, state: DownloadState, erro
                 control()
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
-                    val bars = remember(spec.preview) { if (spec.kind == MediaKind.Voice) spec.previewBytes() else null }
-                    val ink = MaterialTheme.colorScheme.onSurface
-                    if (bars != null && bars.size == 64) Canvas(Modifier.fillMaxWidth().height(28.dp), title) {
-                        val step = this.size.width / bars.size
-                        bars.forEachIndexed { index, value ->
-                            val x = (index + .5f) * step
-                            val h = maxOf(1f, this.size.height * value.toInt().coerceIn(0, 100) / 210f)
-                            drawLine(ink, Offset(x, center.y - h), Offset(x, center.y + h), step * .58f, StrokeCap.Round)
-                        }
-                    } else Text(if (spec.kind == MediaKind.Document) spec.name else title,
-                        color = ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(spec.name, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(detail, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (queued) IconButton(onCancel) { Icon(Icons.Rounded.Close, stringResource(android.R.string.cancel)) }
+                if (queued) IconButton(onCancel, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Close, stringResource(android.R.string.cancel)) }
             }
-            if (spec.kind == MediaKind.Document) Box(Modifier.fillMaxWidth().height(4.dp)) {
-                if (progress > 0) LinearProgressIndicator({ fraction }, Modifier.fillMaxWidth())
+            Box(Modifier.fillMaxWidth().height(4.dp)) {
+                if (progress > 0) LinearWavyProgressIndicator({ fraction }, Modifier.fillMaxWidth().requiredHeight(10.dp)) // The wave needs more than the line has.
             }
         }
     }

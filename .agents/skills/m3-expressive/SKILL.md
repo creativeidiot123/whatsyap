@@ -5,15 +5,15 @@ description: Primary Material UI design skill for this app. Use for Material Des
 
 # Material 3 Expressive
 
-## Destination integration
+## WhatsYap integration
 
-This is Destination's **primary Material UI design skill**, replacing the former `material-3` skill.
+This is WhatsYap's **primary Material UI design skill**.
 Pair it with `android-compose-ui-effects` when changing Compose implementation and with
 `android-accessibility-adaptive-ui` when accessibility or adaptive behavior is in scope.
 
 This repository intentionally vendors **text guidance only**, pinned to upstream commit
 [`70ff9dcecd2cf04660109b4e4a89205a2dacd290`](https://github.com/abhixv/m3-expressive-design-skill/blob/70ff9dcecd2cf04660109b4e4a89205a2dacd290/skills/m3-expressive/SKILL.md). Do not copy the upstream image library, caption index, or refresh
-scripts into Destination. For visual anatomy, measurements, do/don't pairs, and complete screen
+scripts into WhatsYap. For visual anatomy, measurements, do/don't pairs, and complete screen
 examples, use the external links in [`SOURCE.md`](SOURCE.md) and
 [`references/visuals.md`](references/visuals.md).
 

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.ankit.whatsyap
 
 import android.graphics.Bitmap
@@ -84,9 +86,9 @@ internal fun MediaGallery(
                     }
                 }
             }
-            AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
+            AnimatedVisibility(controls, enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()), exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())) {
                 Row(Modifier.fillMaxWidth().background(shade).padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ select(null) }) {
+                    IconButton({ select(null) }, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.full_screen_status_viewer_back), tint = Color.White)
                     }
                     Column(Modifier.weight(1f)) {
@@ -99,11 +101,11 @@ internal fun MediaGallery(
                             DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(item.time))
                         }, color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
                     }
-                    IconButton({ save(item) }, enabled = !pager.isScrollInProgress) {
+                    IconButton({ save(item) }, shapes = IconButtonDefaults.shapes(), enabled = !pager.isScrollInProgress) {
                         Icon(Icons.Rounded.Download, stringResource(R.string.media_save), tint = Color.White)
                     }
                     Box {
-                        IconButton({ menu = true }, enabled = !pager.isScrollInProgress) {
+                        IconButton({ menu = true }, shapes = IconButtonDefaults.shapes(), enabled = !pager.isScrollInProgress) {
                             Icon(Icons.Rounded.MoreVert, stringResource(R.string.home_menu), tint = Color.White)
                         }
                         DropdownMenu(menu, { menu = false }) {
@@ -164,13 +166,13 @@ internal fun MediaGallery(
                         }
                     },
                     confirmButton = {
-                        TextButton(onClick = { showDetails = false }) {
+                        TextButton(onClick = { showDetails = false }, shapes = ButtonDefaults.shapes()) {
                             Text(stringResource(R.string.common_ok))
                         }
                     },
                 )
             }
-            AnimatedVisibility(controls, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
+            AnimatedVisibility(controls, Modifier.align(Alignment.BottomCenter), enter = fadeIn(MaterialTheme.motionScheme.defaultEffectsSpec()), exit = fadeOut(MaterialTheme.motionScheme.fastEffectsSpec())) {
                 Column(Modifier.fillMaxWidth().background(shade).padding(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     val caption = item.media?.caption.orEmpty()
@@ -208,7 +210,10 @@ private fun GalleryPage(
         }
         if (held) {
             if (spec.kind == MediaKind.Photo) ZoomPhoto(file, toggle, zoom)
-            else GalleryVideo(file, spec, controls, toggle)
+            else if (spec.extra.gif) Box(contentAlignment = Alignment.Center) {
+                GifPlayer(file, Modifier.aspectRatio(if (spec.width > 0 && spec.height > 0) spec.width.toFloat() / spec.height else 1f)) { error = true; held = false }
+                Box(Modifier.matchParentSize().clickable(onClick = toggle))
+            } else GalleryVideo(file, spec, controls, toggle)
         } else if (error) Text(stringResource(R.string.media_preview_error), color = Color.White)
     } else if (state != null) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -239,7 +244,7 @@ private fun ZoomPhoto(file: File, toggle: () -> Unit, zoom: (Boolean) -> Unit) {
         }
         val photo = bitmap
         if (failed) Text(stringResource(R.string.media_preview_error), color = Color.White)
-        else if (photo == null) CircularProgressIndicator()
+        else if (photo == null) LoadingIndicator()
         else ZoomablePhoto(photo, toggle, zoom)
     }
 }
@@ -322,7 +327,7 @@ private fun GalleryVideo(file: File, spec: MediaSpec, controls: Boolean, toggle:
         if (controls) {
             FilledIconButton({
                 if (playing) pause() else { player?.start(); playing = true }
-            }, enabled = duration > 0, modifier = Modifier.size(56.dp)) {
+            }, shapes = IconButtonDefaults.shapes(), enabled = duration > 0, modifier = Modifier.size(56.dp)) {
                 Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     stringResource(if (playing) R.string.media_pause else R.string.media_play))
             }

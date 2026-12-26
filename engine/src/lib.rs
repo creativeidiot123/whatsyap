@@ -1,3 +1,6 @@
+mod ask;
+mod channels;
+mod compose;
 mod incoming;
 mod jni_api;
 mod media;
@@ -5,6 +8,7 @@ mod peer_profiles;
 mod policy;
 mod profile;
 mod settings;
+mod status;
 
 use incoming::Incoming;
 use policy::{Events, Policy};
@@ -25,7 +29,7 @@ use whatsapp_rust::types::events::EventKind;
 use whatsapp_rust::wacore::types::message_ref::MessageId;
 use whatsapp_rust::wacore_binary::{Jid, JidExt};
 use whatsapp_rust::waproto::whatsapp::{ContextInfo, Message};
-use whatsapp_rust::{EditRequest, MessageRef};
+use whatsapp_rust::{EditRequest, InterceptorHandle, MessageRef, OwnedNodeRef};
 
 trait Sink: Send + Sync + 'static {
     fn state(&self, code: i32, deadline: i64, data: &str);
@@ -73,6 +77,8 @@ struct Session {
     policy: Arc<Policy>,
     drain: tokio::task::JoinHandle<()>,
     pair_task: Option<tokio::task::JoinHandle<()>>,
+    /// Dropping it stops the group online counts.
+    _online_counts: InterceptorHandle,
 }
 
 #[derive(Default)]
@@ -152,6 +158,12 @@ async fn open(index: i32, root: &Path, sink: Arc<dyn Sink>) -> Result<i64, ()> {
         let _ = drain.await;
         return Err(());
     };
+    let counts = sink.clone();
+    let online_counts =
+        bot.client()
+            .add_stanza_interceptor(Arc::new(move |stanza: &OwnedNodeRef| {
+                policy::online_count(counts.as_ref(), stanza)
+            }));
     let snapshot = bot.client().persistence_manager().get_device_snapshot();
     let restored = snapshot.pn.is_some() || snapshot.lid.is_some();
     // A slot can be reused. Bind the local outbox to this linked device's
@@ -169,6 +181,7 @@ async fn open(index: i32, root: &Path, sink: Arc<dyn Sink>) -> Result<i64, ()> {
         policy,
         drain,
         pair_task: None,
+        _online_counts: online_counts,
     }));
     Ok(handle)
 }
@@ -377,6 +390,8 @@ pub(crate) struct Extras {
     pub forwarded: u32,
     /// People named in the text, so their phones notify them.
     pub mentions: Vec<String>,
+    /// The text says @all, which WhatsApp sends as a flag instead of a list.
+    pub everyone: bool,
 }
 
 impl Extras {
@@ -390,7 +405,7 @@ impl Extras {
     }
 
     fn context(&self, quoted: Option<ContextInfo>) -> Option<ContextInfo> {
-        if self.forwarded == 0 && self.mentions.is_empty() {
+        if self.forwarded == 0 && self.mentions.is_empty() && !self.everyone {
             return quoted;
         }
         let mut context = quoted.unwrap_or_default();
@@ -399,6 +414,7 @@ impl Extras {
             context.forwarding_score = Some(self.forwarded);
         }
         context.mentioned_jid = self.mentions.clone();
+        context.non_jid_mentions = self.everyone.then_some(1);
         Some(context)
     }
 }
@@ -410,13 +426,10 @@ async fn send(
     handle: i64,
     chat: &str,
     id: &str,
-    text: &str,
+    body: compose::Body,
     quote: Option<(String, String, String)>,
     extras: Extras,
 ) -> Result<i32, ()> {
-    if text.trim().is_empty() || text.len() > 65536 {
-        return Err(());
-    }
     let client = slot.lock().await.online(handle).ok_or(())?;
     let to: Jid = chat.parse().map_err(|_| ())?;
     if !(to.is_pn() || to.is_lid() || to.is_group()) || to.to_string() != chat {
@@ -427,10 +440,7 @@ async fn send(
         Some(parts) => Some(quote_context(&client, parts)?),
         None => None,
     };
-    let content = match extras.context(quoted) {
-        Some(context) => Message::text_with_context(text, context),
-        None => Message::text(text),
-    };
+    let content = body.message(extras.context(quoted)).ok_or(())?;
     Ok(dispatch(&client, &to, id, content, options).await)
 }
 
@@ -456,11 +466,22 @@ fn quote_context(
         }
         jid.to_non_ad_string()
     };
-    Ok(whatsapp_rust::wacore::proto_helpers::build_quote_context(
-        qid,
-        sender,
-        &Message::text(body),
-    ))
+    quoted(&qid, sender, &body).ok_or(())
+}
+
+/// An answer to an update goes to its author's chat and points back at the update.
+fn quoted(qid: &str, sender: String, body: &str) -> Option<ContextInfo> {
+    let update = qid.strip_prefix("status@broadcast/");
+    let id = update.unwrap_or(qid);
+    if id.is_empty() {
+        return None;
+    }
+    let mut context =
+        whatsapp_rust::wacore::proto_helpers::build_quote_context(id, sender, &Message::text(body));
+    if update.is_some() {
+        context.remote_jid = Some("status@broadcast".to_owned());
+    }
+    Some(context)
 }
 
 async fn dispatch(

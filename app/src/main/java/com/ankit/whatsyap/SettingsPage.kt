@@ -26,7 +26,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -35,27 +34,42 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SettingsPage(
     accounts: List<AccountState>,
     prefs: AppPrefs,
     onOpenPicker: () -> Unit,
     onOpenStorage: () -> Unit,
-    onSetTheme: (AppThemePreference) -> Unit,
-    onSetHaptics: (Boolean) -> Unit,
-    onSetAlertText: (Boolean) -> Unit,
-    settings: AccountSettings,
+    change: PrefChanges,
+    openAccount: (String) -> Unit,
     back: () -> Unit,
 ) {
-    var target by rememberSaveable { mutableStateOf<String?>(null) }
-    val owner = accounts.firstOrNull { it.account.id == target }
-    if (owner != null) {
-        BackHandler { target = null }
-        key(owner.account.id) { WhatsAppSettings(owner, settings) { target = null } }
-        return
+    Column(Modifier.fillMaxSize()) {
+        SettingsHeader(R.string.nav_settings, back)
+        Column(
+            Modifier.fillMaxSize()
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .verticalScroll(rememberScrollState())
+                .readable()
+                .padding(16.dp)
+                .padding(bottom = 16.dp),
+        ) { SettingsList(accounts, prefs, onOpenPicker, onOpenStorage, change, openAccount) }
     }
-    if (target != null) LaunchedEffect(target) { target = null }
+}
+
+internal class PrefChanges(
+    val theme: (AppThemePreference) -> Unit, val haptics: (Boolean) -> Unit, val alertText: (Boolean) -> Unit,
+    val quietClosedChats: (Boolean) -> Unit,
+)
+
+/** Every setting of the app. The settings page and the You tab both show it. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SettingsList(
+    accounts: List<AccountState>, prefs: AppPrefs, onOpenPicker: () -> Unit, onOpenStorage: () -> Unit,
+    change: PrefChanges, openAccount: (String) -> Unit,
+) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
     var showThemeDialog by rememberSaveable { mutableStateOf(false) }
@@ -85,23 +99,13 @@ internal fun SettingsPage(
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        SettingsHeader(R.string.nav_settings, back)
-        Column(
-            Modifier.fillMaxSize()
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(scheme.surface)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (accounts.isNotEmpty()) {
                 Text(stringResource(R.string.wa_settings), style = MaterialTheme.typography.titleMediumEmphasized)
                 accounts.forEach { state ->
                     SettingsRow(Icons.Rounded.AccountCircle, state.account.label,
                         if (state.online) null else stringResource(R.string.home_offline)) {
-                        target = state.account.id
+                        openAccount(state.account.id)
                     }
                 }
             }
@@ -137,7 +141,16 @@ internal fun SettingsPage(
                 trailingContent = { Switch(checked = prefs.alertText, onCheckedChange = null) },
                 colors = ListItemDefaults.colors(containerColor = scheme.surfaceContainer),
                 modifier = Modifier.clip(RoundedCornerShape(16.dp))
-                    .toggleable(prefs.alertText, role = Role.Switch, onValueChange = onSetAlertText),
+                    .toggleable(prefs.alertText, role = Role.Switch, onValueChange = change.alertText),
+            )
+            ListItem(
+                content = { Text(stringResource(R.string.settings_quiet_closed)) },
+                supportingContent = { Text(stringResource(R.string.settings_quiet_closed_desc)) },
+                leadingContent = { Icon(Icons.Rounded.SensorsOff, null) },
+                trailingContent = { Switch(checked = prefs.quietClosedChats, onCheckedChange = null) },
+                colors = ListItemDefaults.colors(containerColor = scheme.surfaceContainer),
+                modifier = Modifier.clip(RoundedCornerShape(16.dp))
+                    .toggleable(prefs.quietClosedChats, role = Role.Switch, onValueChange = change.quietClosedChats),
             )
             SettingsRow(
                 icon = Icons.Rounded.DataUsage,
@@ -158,7 +171,7 @@ internal fun SettingsPage(
                 trailingContent = { Switch(checked = prefs.haptics, onCheckedChange = null) },
                 colors = ListItemDefaults.colors(containerColor = scheme.surfaceContainer),
                 modifier = Modifier.clip(RoundedCornerShape(16.dp))
-                    .toggleable(prefs.haptics, role = Role.Switch, onValueChange = onSetHaptics),
+                    .toggleable(prefs.haptics, role = Role.Switch, onValueChange = change.haptics),
             )
             SettingsRow(
                 icon = Icons.AutoMirrored.Rounded.OpenInNew,
@@ -172,13 +185,12 @@ internal fun SettingsPage(
                 subtitle = stringResource(R.string.settings_version, appVersionName(context)),
                 onClick = { showAboutDialog = true },
             )
-        }
     }
 
     if (showThemeDialog) {
         ThemePickerDialog(
             current = prefs.theme,
-            onSelect = { onSetTheme(it); showThemeDialog = false },
+            onSelect = { change.theme(it); showThemeDialog = false },
             onDismiss = { showThemeDialog = false },
         )
     }
@@ -201,7 +213,7 @@ internal fun SettingsPage(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAboutDialog = false }) {
+                TextButton(onClick = { showAboutDialog = false }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.common_ok))
                 }
             },
@@ -220,6 +232,7 @@ internal fun SettingsPage(
                                 whatsappChooser = null
                                 launchOfficialApp(context, app)
                             },
+                            shapes = ButtonDefaults.shapes(),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(app.displayName)
@@ -228,7 +241,7 @@ internal fun SettingsPage(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { whatsappChooser = null }) {
+                TextButton(onClick = { whatsappChooser = null }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(android.R.string.cancel))
                 }
             },
@@ -240,7 +253,7 @@ internal fun SettingsPage(
             onDismissRequest = { whatsappMissing = false },
             text = { Text(stringResource(R.string.call_whatsapp_missing)) },
             confirmButton = {
-                TextButton(onClick = { whatsappMissing = false }) {
+                TextButton(onClick = { whatsappMissing = false }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.common_ok))
                 }
             },
@@ -251,7 +264,7 @@ internal fun SettingsPage(
 @Composable
 internal fun SettingsHeader(title: Int, back: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = back) {
+        IconButton(onClick = back, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.full_screen_status_viewer_back))
         }
         Text(stringResource(title), style = MaterialTheme.typography.headlineSmall)
@@ -259,7 +272,7 @@ internal fun SettingsHeader(title: Int, back: () -> Unit) {
 }
 
 @Composable
-private fun SettingsRow(
+internal fun SettingsRow(
     icon: ImageVector,
     title: String,
     subtitle: String?,

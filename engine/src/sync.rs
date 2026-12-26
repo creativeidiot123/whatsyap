@@ -57,6 +57,16 @@ fn bidirectional_aliases(
     result
 }
 
+/// The phone knows how far our old messages got, and no receipt for them will ever come again.
+fn past_level(status: Option<wa::web_message_info::Status>) -> Option<u8> {
+    use wa::web_message_info::Status;
+    match status? {
+        Status::DELIVERY_ACK => Some(4),
+        Status::READ | Status::PLAYED => Some(5),
+        _ => None,
+    }
+}
+
 struct SenderHint {
     jid: Jid,
     push_name: String,
@@ -412,28 +422,26 @@ impl HistorySyncCaptureHook for Incoming {
                             .as_deref()
                             .map(|s| trim_bounded(s, 256))
                             .unwrap_or("");
-                        if !push.is_empty() || !verified.is_empty() {
-                            let sender_key = info.source.sender.to_non_ad_string();
-                            sender_hints
-                                .entry(sender_key)
-                                .and_modify(|h| {
-                                    if stamp >= h.at {
-                                        if !push.is_empty() {
-                                            h.push_name = push.to_owned();
-                                        }
-                                        if !verified.is_empty() {
-                                            h.verified_name = verified.to_owned();
-                                        }
-                                        h.at = stamp;
-                                    }
-                                })
-                                .or_insert_with(|| SenderHint {
-                                    jid: info.source.sender.to_non_ad(),
-                                    push_name: push.to_owned(),
-                                    verified_name: verified.to_owned(),
-                                    at: stamp,
-                                });
-                        }
+                        // Kept without a name too: the sender's number may still be known.
+                        let sender_key = info.source.sender.to_non_ad_string();
+                        sender_hints
+                            .entry(sender_key)
+                            .and_modify(|h| {
+                                let newer = stamp >= h.at;
+                                if !push.is_empty() && (newer || h.push_name.is_empty()) {
+                                    h.push_name = push.to_owned();
+                                }
+                                if !verified.is_empty() && (newer || h.verified_name.is_empty()) {
+                                    h.verified_name = verified.to_owned();
+                                }
+                                h.at = h.at.max(stamp);
+                            })
+                            .or_insert_with(|| SenderHint {
+                                jid: info.source.sender.to_non_ad(),
+                                push_name: push.to_owned(),
+                                verified_name: verified.to_owned(),
+                                at: stamp,
+                            });
                     }
                     // The chat's timer says nothing about messages from before it was turned on.
                     let timer = msg
@@ -459,6 +467,12 @@ impl HistorySyncCaptureHook for Incoming {
                         if web.starred == Some(true) && row.count < MAX_RECORDS {
                             row.star(&chat, &alt, id, true, stamp)?;
                         }
+                        if info.source.is_from_me
+                            && let Some(level) = past_level(web.status)
+                        {
+                            row.level(&chat, &alt, id, level)?;
+                        }
+                        votes::past_votes(&mut row, web, &chat, &alt, id)?;
                         for react in web.reactions.iter().take(64) {
                             if row.count >= MAX_RECORDS {
                                 break;
@@ -642,9 +656,6 @@ impl HistorySyncCaptureHook for Incoming {
             }
             if !hint.verified_name.is_empty() {
                 flags |= CONTACT_HAS_VERIFIED;
-            }
-            if flags == 0 {
-                continue;
             }
             let jid_str = hint.jid.to_non_ad_string();
             let alt = match alias_cache.get(&jid_str) {

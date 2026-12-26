@@ -7,6 +7,8 @@
     <string name="call_choose_app">Choose WhatsApp app</string>
     <string name="call_whatsapp_missing">Install official WhatsApp to place calls.</string>
     <string name="call_open_error">Could not open WhatsApp for this call.</string>
+    <string name="call_needs_access">Allow contacts and phone access to call from WhatsYap.</string>
+    <string name="call_not_started">Could not start the call. Tap call in WhatsApp, or save this contact first.</string>
     <plurals name="updates_new">
         <item quantity="one">%1$d new update</item>
         <item quantity="other">%1$d new updates</item>

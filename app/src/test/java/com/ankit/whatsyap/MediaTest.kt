@@ -36,7 +36,7 @@ class MediaTest {
         db.close()
     }
 
-    private fun frame(kind: Int, code: Int = 0, size: Long = 3): ByteArray {
+    private fun frame(kind: Int, code: Int = 0, size: Long = 3, extra: String = ""): ByteArray {
         val raw = ByteArrayOutputStream()
         DataOutputStream(raw).use { out ->
             out.writeInt(2)
@@ -46,7 +46,7 @@ class MediaTest {
             out.writeLong(100)
             out.writeLong(0)
             for (s in listOf(chat, "", "id", "42@lid", "Photo") + (if (code >= 20) listOf("q") else emptyList()) +
-                listOf("image/jpeg", "../a.png", "caption")) {
+                listOf("image/jpeg", "../a.png", "caption", extra)) {
                 val data = s.encodeToByteArray()
                 out.writeInt(data.size)
                 out.write(data)
@@ -75,6 +75,13 @@ class MediaTest {
             assertEquals(code >= 20, item.message.quoteId != null)
             assertEquals(code in listOf(1, 8, 21, 23), item.message.mine)
         }
+    }
+
+    @Test fun traitsOfAFileArriveAndUnknownOnesAreSkipped() {
+        val item = decodeBatch(frame(2, extra = "gif=1\nalbum=A1\nnew=x\nsound=3,dGlja2V0"))!!.single() as ChatEvent.Received
+        assertEquals(MediaExtra(album = "A1", gif = true, sound = "3,dGlja2V0"), item.message.media!!.extra)
+        val row = MediaCodecRoom().let { it.decode(it.encode(item.message.media)) }
+        assertEquals(item.message.media!!.extra, row!!.extra)
     }
 
     @Test fun invalidFramesAndFilesFailClosed() = runBlocking {
@@ -226,7 +233,7 @@ class MediaTest {
         assertEquals(WebState.Offline, other.state.value)
     }
 
-    @Test fun onlyNewIncomingAttachmentsAreQueuedOnceAfterCommit() = runBlocking {
+    @Test fun newAttachmentsAreQueuedOnceAfterCommitAndOldHistoryIsNot() = runBlocking {
         val callback = WebCallbacks(dao)
         val queue = kotlinx.coroutines.channels.Channel<MessageRef>(4)
         callback.downloads = { queue.trySend(it) }
@@ -237,8 +244,9 @@ class MediaTest {
         val refs = mutableListOf<MessageRef>()
         val event = decodeBatch(frame(3))!!.single() as ChatEvent.Received
         dao.receive(listOf(event.copy(message = event.message.copy(id = "old"), historical = true),
-            event.copy(message = event.message.copy(id = "mine", delivery = Delivery.Sent))), 110, refs)
-        assertTrue(refs.isEmpty())
+            event.copy(message = event.message.copy(id = "mine", delivery = Delivery.Sent))), 100 + RECENT_MEDIA_MS, refs)
+        // One we sent from another phone is missing here just like a received one.
+        assertEquals(listOf(MessageRef(chat, "mine")), refs)
     }
 
     @Test fun retentionSurvivesReopenAndIsScopedToAccountAndChat() = runBlocking {
@@ -307,7 +315,7 @@ class MediaTest {
         }
         MediaCache.sweep(app, now)
         val limit = 500L * 1024 * 1024
-        assertTrue(runCatching { MediaCache.reserve(app, cache, limit, true) { Unit } }.isFailure)
+        assertTrue(runCatching { MediaCache.reserve(app, cache, limit, true) { Unit } }.exceptionOrNull() is CacheFull)
         MediaCache.reserve(app, cache, limit, false) { assertTrue(download.exists()) }
         MediaCache.sweep(app, now + 7 * day)
         assertFalse(download.exists())
@@ -326,11 +334,11 @@ class MediaTest {
         MediaCache.setLimit(app, 250)
         assertEquals(250, MediaCache.limit(app))
         MediaCache.setWifi(app, false)
-        assertFalse(MediaCache.automaticEnabled(app).first())
+        assertEquals(0, MediaCache.automaticLimit(app).first())
         assertTrue(runCatching { MediaCache.reserve(app, cache, 3, true) { Unit } }.isFailure)
         MediaCache.reserve(app, cache, 3, false) { Unit }
         MediaCache.setWifi(app, true)
-        assertTrue(MediaCache.automaticEnabled(app).first())
+        assertEquals(MediaCache.limit(app), MediaCache.automaticLimit(app).first())
     }
 
     @Test fun clearCancelsOnlyMatchingTransfersAndPreservesOpenFilesAndExports() = runBlocking {

@@ -67,11 +67,24 @@ class MediaDeviceTest {
     // Only on a test device explicitly provisioned with the recording permission.
     @Test fun microphoneProducesPlayableAudio() = runBlocking {
         assumeTrue(app.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-        val file = File.createTempFile("test", ".part", app.cacheDir)
+        var file: File? = null
         val player = MediaPlayer()
         try {
-            val stop = CompletableDeferred<Unit>()
-            val (_, spec) = recordVoice(app, file, stop) { launch { delay(1600); stop.complete(Unit) } }
+            val done = CompletableDeferred<MediaSpec>()
+            val recorder = withContext(Dispatchers.Main) {
+                VoiceRecorder(app, this@runBlocking, {}, { made, spec -> file = made; done.complete(spec) }, { error("recorder") })
+                    .also { it.start(held = false) }
+            }
+            delay(1800)
+            recorder.togglePause()
+            delay(3000)
+            recorder.togglePause()
+            delay(1800)
+            assertTrue(recorder.send())
+            val spec = done.await()
+            // About 3.6 seconds were recorded. The pause of 3 more is not part of the clip.
+            assertTrue("${spec.seconds}", spec.seconds in 2..4)
+            val file = requireNotNull(file)
             assertTrue(spec.seconds >= 1)
             assertTrue(spec.size > 0)
             if (spec.kind == MediaKind.Voice) {
@@ -84,8 +97,34 @@ class MediaDeviceTest {
             assertTrue(player.duration > 0)
         } finally {
             player.release()
-            file.delete()
+            file?.delete()
         }
+    }
+
+    // A recognizer that stops listening leaves the pipe full. That must not hold the app up.
+    @Test fun voiceToTextCanBeStoppedWhileNobodyListens() = runBlocking {
+        assumeTrue(android.os.Build.VERSION.SDK_INT >= 30)
+        val file = File.createTempFile("tone", ".wav", app.cacheDir)
+        try {
+            val samples = 16_000 * 2 * 20 // Twenty seconds, far more than a pipe holds.
+            file.writeBytes(java.nio.ByteBuffer.allocate(44 + samples).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
+                put("RIFF".encodeToByteArray()); putInt(36 + samples); put("WAVEfmt ".encodeToByteArray()); putInt(16)
+                putShort(1); putShort(1); putInt(16_000); putInt(32_000); putShort(2); putShort(16)
+                put("data".encodeToByteArray()); putInt(samples)
+            }.array())
+            // All of it arrives when somebody reads.
+            val (input, output) = android.os.ParcelFileDescriptor.createPipe()
+            val feed = launch { VoiceText.feed(file, output) }
+            val read = withContext(Dispatchers.IO) { android.os.ParcelFileDescriptor.AutoCloseInputStream(input).use { it.readBytes().size } }
+            feed.join()
+            assertTrue("$read", read in samples - 6_400..samples)
+            val (idle, full) = android.os.ParcelFileDescriptor.createPipe()
+            val stuck = launch { VoiceText.feed(file, full) }
+            delay(1_500)
+            assertTrue(stuck.isActive)
+            withTimeout(3_000) { stuck.cancelAndJoin() }
+            idle.close()
+        } finally { file.delete() }
     }
 
     // Optional fixture in the test app's cache, e.g. a one-second VP8 WebM test pattern.
@@ -107,5 +146,32 @@ class MediaDeviceTest {
             reader.release()
             file.delete()
         }
+    }
+
+    // Needs no sample file: three coloured frames become a video, which is then converted and muted.
+    @Test fun aGifBecomesAVideoThatCanBeConvertedAndMuted() = runBlocking {
+        val file = File.createTempFile("gif", ".part", app.cacheDir)
+        fun <T> read(action: (MediaMetadataRetriever) -> T): T {
+            val reader = MediaMetadataRetriever()
+            return try { reader.setDataSource(file.path); action(reader) } finally { reader.release() }
+        }
+        try {
+            file.writeBytes(android.util.Base64.decode(GIF, android.util.Base64.DEFAULT))
+            gifToVideo(file)
+            val steps = listOf<suspend () -> Unit>({}, { prepareVideo(app, file, "video/webm") }, { muteVideo(app, file) })
+            for ((index, step) in steps.withIndex()) {
+                step()
+                read {
+                    assertEquals("$index", "video/mp4", it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE))
+                    assertEquals("$index", "yes", it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO))
+                    assertNull("$index", it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO))
+                    assertTrue("$index", it.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong() in 300..1500)
+                }
+            }
+        } finally { file.delete() }
+    }
+
+    private companion object {
+        const val GIF = "R0lGODlhQAAwAIEAAMgoKAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAFAAAACwAAAAAQAAwAAAIWgABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTqlzJsqXLlzBjypxJs6bNmzhz6tzJs6fPn0CDCh1KtKjRo0iTKl3KtGnRgAAh+QQBFAABACwAAAAAQAAwAIEoyCgAAAAAAAAAAAAIWgABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTqlzJsqXLlzBjypxJs6bNmzhz6tzJs6fPn0CDCh1KtKjRo0iTKl3KtGnRgAAh+QQBFAABACwAAAAAQAAwAIEoKMgAAAAAAAAAAAAIWgABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkyhTqlzJsqXLlzBjypxJs6bNmzhz6tzJs6fPn0CDCh1KtKjRo0iTKl3KtGnRgAA7"
     }
 }

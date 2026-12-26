@@ -49,6 +49,7 @@ pub(super) fn message_flags(info: &MessageInfo, base: &Message, kind: u8, notice
             });
             group | bit(notice, NOTICE) | ((score as u8) << FORWARD_SHIFT)
         }
+        18 => bit(info.source.is_from_me, MINE),
         2 | 14 => {
             let admin = info.edit == EditAttribute::AdminRevoke && info.source.chat.is_group();
             group | bit(info.source.is_from_me, MINE) | bit(kind == 2 && admin, ADMIN)
@@ -66,8 +67,19 @@ fn notice(code: &str, values: &[&str]) -> String {
     out
 }
 
+/// Name and number of each person, on lines of their own. The number is empty when there is none.
+fn cards(list: &[whatsapp_rust::waproto::whatsapp::message::ContactMessage]) -> String {
+    let mut out = "contact".to_owned();
+    for card in list.iter().take(10) {
+        let phone = card.vcard.as_deref().and_then(crate::compose::card_phone);
+        let name = card.display_name.as_deref().unwrap_or_default();
+        out.push_str(&notice("", &[name, phone.as_deref().unwrap_or_default()]));
+    }
+    out
+}
+
 /// What to show when a message has no text of its own. `None` is protocol traffic.
-pub(super) fn describe(m: &Message) -> Option<String> {
+pub(crate) fn describe(m: &Message) -> Option<String> {
     let plain = |code| Some(notice(code, &[]));
     if m.image_message.is_set() {
         plain("photo")
@@ -94,15 +106,9 @@ pub(super) fn describe(m: &Message) -> Option<String> {
     } else if m.live_location_message.is_set() {
         plain("live_location")
     } else if let Some(c) = m.contact_message.as_option() {
-        Some(notice(
-            "contact",
-            &[c.display_name.as_deref().unwrap_or_default()],
-        ))
+        Some(cards(std::slice::from_ref(c)))
     } else if let Some(c) = m.contacts_array_message.as_option() {
-        Some(notice(
-            "contact",
-            &[c.display_name.as_deref().unwrap_or_default()],
-        ))
+        Some(cards(&c.contacts))
     } else if let Some(poll) = [
         &m.poll_creation_message,
         &m.poll_creation_message_v2,
@@ -112,14 +118,16 @@ pub(super) fn describe(m: &Message) -> Option<String> {
     .into_iter()
     .find_map(|p| p.as_option())
     {
-        let mut values = vec![poll.name.as_deref().unwrap_or_default()];
-        values.extend(
-            poll.options
-                .iter()
-                .take(12)
-                .filter_map(|o| o.option_name.as_deref()),
-        );
-        Some(notice("poll", &values))
+        let single = poll.selectable_options_count == Some(1);
+        let title = poll.name.as_deref().unwrap_or_default();
+        let mut out = notice(if single { "poll_one" } else { "poll" }, &[title]);
+        // Votes name an option by the hash of its exact text, so nothing here is trimmed.
+        for option in poll.options.iter().take(12) {
+            let name = option.option_name.as_deref().unwrap_or_default();
+            out.push('\n');
+            out.push_str(&name.replace('\n', " "));
+        }
+        Some(out)
     } else if m.poll_creation_message_v4.is_set() || m.poll_creation_message_v6.is_set() {
         plain("poll")
     } else if let Some(e) = m.event_message.as_option() {
@@ -225,7 +233,47 @@ fn group_notice(update: &GroupUpdate) -> Option<String> {
     }
 }
 
+/// The people a group change is about, as far as its line names them.
+fn people(update: &GroupUpdate) -> &[GroupParticipantInfo] {
+    let list = match &*update.action {
+        Action::Add { participants, .. }
+        | Action::Remove { participants, .. }
+        | Action::Promote { participants, .. }
+        | Action::Demote { participants, .. } => participants.as_slice(),
+        _ => &[],
+    };
+    &list[..list.len().min(20)]
+}
+
 impl Batch {
+    /// Who these people are, so that the line can use their names or numbers.
+    fn introduce(&mut self, update: &GroupUpdate, at: i64) -> HookResult {
+        let mut add = |jid: &Jid, others: [Option<&Jid>; 2], push_name: &str| {
+            let alias = others
+                .into_iter()
+                .flatten()
+                .find_map(|other| opposite_jid(jid, Some(&other.to_string())))
+                .unwrap_or_default();
+            self.contact(ContactFrame {
+                jid,
+                alias: &alias,
+                flags: CONTACT_HAS_PUSH,
+                at,
+                saved_name: "",
+                push_name,
+                verified_name: "",
+            })
+        };
+        if let Some(actor) = &update.participant {
+            let name = update.notify.as_deref().unwrap_or_default();
+            add(actor, [update.participant_pn.as_ref(), None], name)?;
+        }
+        for one in people(update) {
+            add(&one.jid, [one.phone_number.as_ref(), one.lid.as_ref()], "")?;
+        }
+        Ok(())
+    }
+
     /// A message record whose body names what happened instead of quoting text.
     pub(super) fn push_notice(
         &mut self,
@@ -339,6 +387,7 @@ impl Incoming {
             };
             info.source.chat = chat.clone();
             info.source.sender = update.participant.clone().unwrap_or_else(|| chat.clone());
+            batch.introduce(update, at)?;
             batch.push_notice(&info, "", &body)?;
         }
         self.commit(batch).await

@@ -126,7 +126,7 @@ Before submission, inspect the current full policy under every applicable catego
 - rewarded-ad grant integrity and ads shown to children;
 - Families Self-Certified Ads SDK requirements.
 
-Use `android-play-billing-entitlements` for implementation details. Do not route ordinary physical-goods or processor payment architecture through Play Billing unless current policy requires it.
+WhatsYap sells nothing today. Do not route ordinary physical-goods or processor payment architecture through Play Billing unless current policy requires it.
 
 ### Store listing and promotion
 

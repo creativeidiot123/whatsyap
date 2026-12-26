@@ -227,6 +227,12 @@ class ChatEventsTest {
     fun version7DatabaseUpgradesWithContactsTable() = verifyUpgrade(7)
 
     @Test
+    fun version11DropsOnlyPlannedMessages() = verifyUpgrade(11)
+
+    @Test
+    fun version10KeepsMessagesAndUpdates() = verifyUpgrade(10)
+
+    @Test
     fun version9KeepsMessagesAndStartsWithSafeDefaults() = verifyUpgrade(9)
 
     @Test
@@ -278,6 +284,10 @@ class ChatEventsTest {
             if (version == 4) {
                 db.execSQL("UPDATE Message SET rowid = 42, readState = 2 WHERE id = 'm'")
             }
+            if (version == 11) db.execSQL("INSERT INTO Scheduled (id, chatId, text, at, repeat, started, zone, missed) " +
+                "VALUES ('p', 'c', 'later', 9, 'Daily', 9, 'UTC', 0)")
+            if (version >= 10) db.execSQL("INSERT INTO Status (id, author, text, background, time, expiresAt, seen, revoked) " +
+                "VALUES ('s', 'Ada', 'old update', 1, 5, ${Long.MAX_VALUE}, 0, 0)")
             if (version == 7) {
                 db.execSQL(
                     "INSERT INTO Chat (id, title, groupChat, pinned, unread, updated, draft, replyTo, metadataOnly) " +
@@ -301,12 +311,20 @@ class ChatEventsTest {
             assertEquals("Migrated Alice", contact.savedName)
             assertTrue(contact.saved)
         }
+        if (version >= 10) store.status("s")!!.let {
+            assertEquals(listOf("old update", 0, Delivery.Incoming, "", null), listOf(it.text, it.font, it.delivery, it.viewers, it.media))
+        }
+        val raw = databases.getValue(work).openHelper.readableDatabase
+        raw.query("SELECT COUNT(*) FROM sqlite_master WHERE name LIKE '%Scheduled%'").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) }
+        raw.query("PRAGMA foreign_key_check").use { assertEquals(0, it.count) }
+        assertEquals(1, store.history("c", 10).first().size) // Nothing planned was sent on the way.
+        assertEquals("" to "", upgraded.votes to upgraded.link)
         assertFalse(upgraded.revoked || upgraded.hidden)
         assertEquals("" to 0, upgraded.note to upgraded.forwarded)
         assertEquals(0 to false, store.find("c")!!.let { it.timer to it.locked })
         assertNull(upgraded.expiresAt)
         assertEquals("draft", store.find("c")!!.draft)
         assertNull(store.appearance().first())
-        assertNull(store.nextExpiry().first())
+        if (version < 10) assertNull(store.nextExpiry().first())
     }
 }

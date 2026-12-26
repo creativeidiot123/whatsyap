@@ -136,7 +136,12 @@ pub extern "system" fn Java_com_ankit_whatsyap_WebNative_fetch(
         let Ok(chat) = chat.parse::<Jid>() else {
             return 0;
         };
-        if !(chat.is_group() || chat.is_lid() || chat.is_pn()) {
+        if !(chat.is_group()
+            || chat.is_lid()
+            || chat.is_pn()
+            || chat.is_status_broadcast()
+            || chat.is_newsletter())
+        {
             return 0;
         }
         let sender = sender

@@ -76,16 +76,16 @@ internal fun StorageSheet(model: InboxModel, accounts: List<AccountState>, close
         val chat = selected
         val data = usage
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (details) IconButton({ back() }) {
+            if (details) IconButton({ back() }, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.full_screen_status_viewer_back))
             }
             Text(chat?.title ?: stringResource(if (details) R.string.storage_manage else R.string.storage_title),
                 style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-            IconButton(close) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) }
+            IconButton(close, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Close, stringResource(R.string.close)) }
         }
         when {
-            failed -> TextButton({ retry++ }) { Text(stringResource(R.string.media_retry)) }
-            data == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+            failed -> TextButton({ retry++ }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.media_retry)) }
+            data == null -> LinearWavyProgressIndicator(Modifier.fillMaxWidth())
             else -> LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
                 item {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
@@ -131,7 +131,7 @@ internal fun StorageSheet(model: InboxModel, accounts: List<AccountState>, close
                     }
                 }
                 item {
-                    TextButton({ clear = true }) { Text(stringResource(R.string.storage_clear), color = MaterialTheme.colorScheme.error) }
+                    TextButton({ clear = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.storage_clear), color = MaterialTheme.colorScheme.error) }
                     Text(stringResource(R.string.storage_private), style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -150,13 +150,13 @@ internal fun StorageSheet(model: InboxModel, accounts: List<AccountState>, close
                         }
                     }
                 }
-            }, confirmButton = { TextButton({ limit = false }) { Text(stringResource(android.R.string.cancel)) } })
+            }, confirmButton = { TextButton({ limit = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(android.R.string.cancel)) } })
         if (retention) RetentionDialog(chat?.key, model::retention, model::keepDownloads) { retention = false }
         if (clear) AlertDialog(onDismissRequest = { clear = false },
             title = { Text(stringResource(R.string.storage_clear)) },
             text = { Text(stringResource(if (chat == null) R.string.storage_confirm else R.string.storage_confirm_chat)) },
-            dismissButton = { TextButton({ clear = false }) { Text(stringResource(android.R.string.cancel)) } },
-            confirmButton = { TextButton({ model.clearMedia(chat?.key); clear = false; selected = null }) {
+            dismissButton = { TextButton({ clear = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(android.R.string.cancel)) } },
+            confirmButton = { TextButton({ model.clearMedia(chat?.key); clear = false; selected = null }, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.storage_clear), color = MaterialTheme.colorScheme.error)
             } })
     }
@@ -186,15 +186,15 @@ internal fun RetentionDialog(
                             FilterChip(choice == n, { choice = n }, label = { Text(n.toString()) })
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton({ choice = value - 1 }, enabled = value > 1) { Text("−") }
+                        OutlinedButton({ choice = value - 1 }, shapes = ButtonDefaults.shapes(), enabled = value > 1) { Text("−") }
                         Text(stringResource(R.string.media_days, value), Modifier.weight(1f).padding(horizontal = 10.dp))
-                        OutlinedButton({ choice = value + 1 }, enabled = value < 30) { Text("+") }
+                        OutlinedButton({ choice = value + 1 }, shapes = ButtonDefaults.shapes(), enabled = value < 30) { Text("+") }
                     }
                 }
             }
         },
-        dismissButton = { TextButton(close) { Text(stringResource(android.R.string.cancel)) } },
+        dismissButton = { TextButton(close, shapes = ButtonDefaults.shapes()) { Text(stringResource(android.R.string.cancel)) } },
         confirmButton = { TextButton({
             if (shorter && !confirm) confirm = true else { save(key, choice.takeIf { it > 0 }); close() }
-        }) { Text(stringResource(android.R.string.ok)) } })
+        }, shapes = ButtonDefaults.shapes()) { Text(stringResource(android.R.string.ok)) } })
 }

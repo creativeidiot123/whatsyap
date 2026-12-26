@@ -63,6 +63,8 @@ internal data class SettingsSaveState(val result: SaveResult? = null, val privac
 internal class AccountSettings(
     private val scope: CoroutineScope,
     private val elapsed: () -> Long = android.os.SystemClock::elapsedRealtime,
+    /** WhatsApp never says how this is set, so the app remembers what was chosen here. */
+    private val onPreviews: (String, Boolean) -> Unit = { _, _ -> },
     private val session: (String) -> SettingsSession?,
 ) {
     private val results = MutableStateFlow<Map<String, SettingsSaveState>>(emptyMap())
@@ -108,10 +110,13 @@ internal class AccountSettings(
             results.value += id to state.copy(result = SaveResult.Unconfirmed)
             return
         }
+        // "on" switches previews off. That counts at once, even if WhatsApp doesn't answer.
+        if (key == "previews" && value == "on") onPreviews(id, false)
         val saving = state.copy(result = SaveResult.Saving)
         results.value += id to saving
         scope.launch {
             val ok = session(id) === owner && owner.setting(key, value, photo) == "ok" && session(id) === owner
+            if (ok && key == "previews") onPreviews(id, value == "off")
             if (results.value[id] !== saving) return@launch
             if (key == "photo" || key == "remove_photo" || key == "about" || key == "name") {
                 profiles.edited(id, key, if (ok) value else null)

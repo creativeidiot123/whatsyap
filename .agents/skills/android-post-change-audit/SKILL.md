@@ -7,7 +7,7 @@ description: "Use after any Android/Kotlin implementation or config edit to audi
 
 Run this skill as the independent verification pass after every implemented feature, fix, refactor, migration, schema/configuration change, or dependency/build change. Audit the changed risk before declaring completion.
 
-**Scale by the AGENTS.md §17 tier.** Risky: run every applicable section and fill the full mandatory report below. Normal: run sections 1 (scope), 2 (wiring), the no-overengineering gate, and 12 (tests) at the size of the change, and report in the short AGENTS.md §17 format. Tiny: diff check only. The templates are aids; never pad them with `N/A` rows to look complete.
+**Scale by the AGENTS.md §17 tier.** Risky: run every applicable section and fill the full mandatory report below. Normal: run sections 1 (scope), 2 (wiring), the no-overengineering gate, and 12 (tests) at the size of the change, and report in the short AGENTS.md §17 format. Tiny: diff check only. For a visible change on any tier, check it in the running app with `android-run-and-break`, and judge new or reworked screens with `android-ux-review`. The templates are aids; never pad them with `N/A` rows to look complete.
 
 The audit is **not** permission to redesign the app. Its job is to prove that the requested behavior is actually wired, stable, and architecture-preserving. Prefer a small correction over a new layer, framework, abstraction, cache, or broad cleanup.
 
@@ -39,6 +39,29 @@ Rules:
 - Do not claim success from compilation, a mocked happy path, or visually plausible code.
 - Do not expand a focused change into a repository-wide redesign unless the changed contract genuinely crosses those boundaries.
 - When a defect introduced by the change is found, apply the smallest architecture-compatible fix and rerun the affected audit checks. Stop and report when correction requires product decisions, destructive action, unavailable infrastructure, or material scope expansion.
+
+## Claims table
+
+Before the audit, list every requirement in the request and every claim you are about to make in the final message, including design and accessibility claims.
+
+| Requirement or claim | Code (`file:line`) | Evidence run or seen | Status |
+|---|---|---|---|
+
+Status is `PROVEN`, `UNVERIFIED` (code exists, nothing exercised it) or `MISSING` (no code). A row without evidence cannot be `PROVEN`. Remove a claim from the final message or label it. For a Normal change this can be two or three lines.
+
+Then look for behavior lost to get a green build: search the diff for removed or emptied handlers, `TODO`, stubbed returns, deleted or ignored tests, weakened assertions, new suppressions, and callbacks passed as `{}`. Each needs a reason the user asked for or accepted.
+
+## Separate review
+
+Needed for Risky changes and for new or reworked screens (`AGENTS.md` §17). Agents rate their own work too kindly, so the judge should not be the author.
+
+1. Finish your own checks first, so the reviewer doesn't spend time on what a build would have caught.
+2. Start **one** reviewer with a fresh context. Give it the user's request word for word, how to see the diff, the screenshot folder or how to run the app, and the skills to read (this one, plus `android-ux-review` for UI). Don't give it your explanation, your confidence, or the claims table's status column.
+3. The reviewer changes no files. It tries to prove the change wrong, uses the running app or the screenshots, and returns at most ten findings with location, how to trigger each one, and what happens.
+4. Only one agent uses the emulator at a time.
+5. Check each finding yourself. Fix the real ones, say why you rejected others, and have only the fixes looked at again. Stop after two rounds and report what is still open.
+
+If no reviewer can be started, do a new pass from the request and the diff and report `self-reviewed`.
 
 ## Audit modes
 
@@ -365,6 +388,18 @@ Audit the tests themselves:
 
 Never report commands as run unless they actually completed and their result was inspected.
 
+## Anti-pattern radar
+
+Reject or isolate unless a documented legacy constraint requires them:
+- UI calls DAO/API/DataStore -> ViewModel -> repo; repo/use case navigates -> typed state -> UI host
+- Duplicate mutable copies -> one authority + projections; API & Room both truth -> explicit source/commit order
+- Public mutable Flow/list -> private mutable + immutable view; Boolean "navigate once" -> durable state or lifecycle effect
+- `GlobalScope` -> lifecycle owner or WorkManager; broad catch swallows cancel -> rethrow cancellation
+- `flatMapLatest` for unsafe write -> queue/single-flight/idempotency; refresh per collector/recomp -> refresh owner + dedupe
+- Mutable singleton cache -> scoped key/TTL/invalidation; optimistic success without reconciliation -> pending/confirmed/failed
+- Mutex for server/process invariant -> DB/server/idempotency/unique work; destructive migration -> explicit migration + test
+- Raw exception/server text in UI/log -> safe mapping/redaction; broad R8 keep -> minimal rules + minified check; fake success -> explicit error/pending
+
 ## AI-generated code hazards
 
 Generated patches frequently look coherent while failing at integration. Search specifically for:
@@ -441,6 +476,9 @@ Data/security/release result:
 Operational readiness/rollback result:
 No-overengineering result:
 Mandatory test matrix result:
+Claims not PROVEN:
+Seen in the running app:
+Reviewed by (separate reviewer / self-reviewed):
 Commands/tests/manual checks actually run:
 Checks not run and why:
 Residual risk:

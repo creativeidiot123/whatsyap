@@ -100,6 +100,9 @@ data class Message(
     @ColumnInfo(defaultValue = "0") val forwarded: Int = 0,
     // Removed for this account only. Kept empty, like a revoke, so a replay can't restore it.
     @ColumnInfo(defaultValue = "0") val hidden: Boolean = false,
+    // Who chose what in a poll, and the preview of a link. MessageExtras reads both.
+    @ColumnInfo(defaultValue = "") val votes: String = "",
+    @ColumnInfo(defaultValue = "") val link: String = "",
 ) {
     val noteCode get() = note.substringBefore('\n')
     /** A line about the group itself, not something a person wrote. */
@@ -132,7 +135,7 @@ data class GroupReceipt(
 
 const val STATUS_LIFETIME = 24 * 60 * 60_000L
 
-// A contact's text status. Ids are unique within one account. Rows go away at expiresAt.
+// An update by a contact, or our own. Ids are unique within one account. Rows go away at expiresAt.
 @Entity(indices = [Index("expiresAt"), Index("author", "time")])
 data class Status(
     @PrimaryKey val id: String,
@@ -144,7 +147,15 @@ data class Status(
     val seen: Boolean = false,
     // Deleted by its author. Kept empty until it expires so a replay can't restore it.
     val revoked: Boolean = false,
-)
+    val media: MediaSpec? = null,
+    @ColumnInfo(defaultValue = "0") val font: Int = 0,
+    // Incoming for a contact's update. Our own go through the same steps as a message.
+    @ColumnInfo(defaultValue = "Incoming") val delivery: Delivery = Delivery.Incoming,
+    // Who saw our own update, see MessageExtras.
+    @ColumnInfo(defaultValue = "") val viewers: String = "",
+) {
+    val mine get() = delivery != Delivery.Incoming
+}
 
 // What a transport hands over, in batches. A batch commits in one transaction.
 sealed interface ChatEvent {
@@ -167,6 +178,12 @@ sealed interface ChatEvent {
         val at: Long, val others: Int) : ChatEvent
     data class Progress(val chatId: String, val alias: String?, val id: String, val level: Delivery) : ChatEvent
     data class StatusPosted(val status: Status) : ChatEvent
+    /** A null emoji is a view. An empty one takes a like back. */
+    data class StatusSeen(val id: String, val by: String, val emoji: String?, val at: Long) : ChatEvent
+    /** Option hashes, because the poll itself may be stored under another address. */
+    data class Vote(val chat: String, val alias: String?, val id: String, val voter: String,
+        val options: List<String>, val at: Long) : ChatEvent
+    data class Link(val chat: String, val alias: String?, val id: String, val card: String) : ChatEvent
     data class StatusRevoked(val id: String, val time: Long) : ChatEvent
     data class CommunityMeta(
         val chatId: String,

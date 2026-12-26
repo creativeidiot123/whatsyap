@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.ankit.whatsyap
 
 import android.content.ClipData
@@ -52,7 +54,7 @@ internal fun LinkPanel(linked: LinkedAccounts) {
     var connecting by remember { mutableStateOf(false) }
     val empty = slots.indexOfFirst { it.phase in listOf(LinkPhase.Empty, LinkPhase.Unlinked, LinkPhase.LocalOnly) }
     if (empty >= 0) {
-        FilledTonalButton({ selected = empty }, Modifier.fillMaxWidth()) {
+        FilledTonalButton({ selected = empty }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.link_title))
         }
     }
@@ -75,15 +77,15 @@ internal fun LinkPanel(linked: LinkedAccounts) {
                 }), style = MaterialTheme.typography.bodySmall)
             }
             when (status.phase) {
-                LinkPhase.Online, LinkPhase.Offline -> TextButton({ selected = index }) {
+                LinkPhase.Online, LinkPhase.Offline -> TextButton({ selected = index }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.link_unlink))
                 }
                 LinkPhase.Failed -> TextButton({
                     if (status.saved) linked.connect(index) else selected = index
-                }) {
+                }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.link_retry))
                 }
-                LinkPhase.Blocked -> TextButton({ linked.remove(index) }) {
+                LinkPhase.Blocked -> TextButton({ linked.remove(index) }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.link_remove))
                 }
                 else -> Unit
@@ -125,13 +127,13 @@ internal fun LinkPanel(linked: LinkedAccounts) {
                         Text(stringResource(R.string.link_scan))
                         when {
                             qr?.qrExhausted == true -> Text(stringResource(R.string.link_qr_expired))
-                            qr == null || qr.code.isBlank() -> CircularProgressIndicator()
+                            qr == null || qr.code.isBlank() -> LoadingIndicator()
                             else -> key(qr.code, qr.expiresAt) { PairingCode(qr) }
                         }
                         TextButton({
                             useQr = false
                             requestedPhone = false
-                        }) { Text(stringResource(R.string.link_use_phone)) }
+                        }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.link_use_phone)) }
                     }
                     connecting -> {
                         PhonePairingBody(
@@ -157,9 +159,9 @@ internal fun LinkPanel(linked: LinkedAccounts) {
                         Text(stringResource(R.string.link_scope))
                         if (!useQr) {
                             PairingPhoneField(phoneInput)
-                            TextButton({ useQr = true }) { Text(stringResource(R.string.link_use_qr)) }
+                            TextButton({ useQr = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.link_use_qr)) }
                         } else {
-                            TextButton({ useQr = false }) { Text(stringResource(R.string.link_use_phone)) }
+                            TextButton({ useQr = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.link_use_phone)) }
                         }
                     }
                 }
@@ -168,6 +170,7 @@ internal fun LinkPanel(linked: LinkedAccounts) {
         confirmButton = {
             if (!connecting) Button(
                 enabled = unlink || useQr || phoneDigits != null,
+                shapes = ButtonDefaults.shapes(),
                 onClick = {
                     when {
                         unlink -> {
@@ -194,7 +197,7 @@ internal fun LinkPanel(linked: LinkedAccounts) {
                 }))
             }
         },
-        dismissButton = { TextButton(::dismiss) { Text(stringResource(R.string.account_cancel)) } },
+        dismissButton = { TextButton(::dismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.account_cancel)) } },
     )
 }
 
@@ -276,6 +279,7 @@ private fun PhonePairingBody(
                     copySensitiveCode(context, code)
                     copied = true
                 },
+                shapes = ButtonDefaults.shapes(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp))
@@ -303,6 +307,7 @@ private fun PhonePairingBody(
                             onRequestCode(it)
                         }
                     },
+                    shapes = ButtonDefaults.shapes(),
                     enabled = phoneDigits != null,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.link_get_code)) }
@@ -317,16 +322,17 @@ private fun PhonePairingBody(
                         onRequestCode(it)
                     }
                 },
+                shapes = ButtonDefaults.shapes(),
                 enabled = phoneDigits != null,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.link_get_code)) }
         }
         else -> {
             Text(stringResource(R.string.link_code_waiting))
-            CircularProgressIndicator()
+            LoadingIndicator()
         }
     }
-    TextButton(onSwitchToQr) { Text(stringResource(R.string.link_use_qr)) }
+    TextButton(onSwitchToQr, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.link_use_qr)) }
 }
 
 private fun copySensitiveCode(context: Context, code: String) {
@@ -357,7 +363,7 @@ private fun PairingCode(qr: WebState.Pairing) {
         }
     }
     val bitmap = image
-    if (bitmap == null) CircularProgressIndicator()
+    if (bitmap == null) LoadingIndicator()
     else Image(bitmap.asImageBitmap(), stringResource(R.string.link_scan),
         Modifier.fillMaxWidth().aspectRatio(1f))
 }

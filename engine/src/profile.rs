@@ -1,9 +1,11 @@
 use crate::jni_api::{RUNTIME, guard, string};
-use crate::{Client, slot};
+use crate::{Client, Jid, slot};
 use jni::JNIEnv;
 use jni::objects::{JObject, JString, JValue};
 use std::io::Read;
+use whatsapp_rust::features::{GroupProfilePictureOutcome, PictureType};
 use whatsapp_rust::http::HttpRequest;
+use whatsapp_rust::wacore::iq::groups::GetGroupProfilePicturesIq;
 use whatsapp_rust::{
     ErrorChainExt, ProfilePictureLookup, ProfilePictureRequest, ProfilePictureTarget,
     ProfilePictureType,
@@ -17,7 +19,7 @@ pub(crate) struct Profile {
     pub(crate) about: Option<String>,
     photo_id: Option<String>,
     jpeg: Option<Vec<u8>>,
-    backoff: u32,
+    pub(crate) backoff: u32,
 }
 
 impl Profile {
@@ -34,6 +36,26 @@ impl Profile {
             return true;
         }
         false
+    }
+
+    /// Notes what the server said about one group and returns the photo to download, if any.
+    fn subgroup_answer(&mut self, answer: GroupProfilePictureOutcome) -> Option<(String, String)> {
+        match answer {
+            GroupProfilePictureOutcome::Found { url, photo_id, .. } => {
+                // The ID is optional. Nothing here compares it, but an empty one means no photo.
+                let id = photo_id.filter(|id| !id.is_empty() && id.len() <= 256);
+                return Some((id.unwrap_or_else(|| "unnamed".into()), url));
+            }
+            GroupProfilePictureOutcome::NotFound
+            | GroupProfilePictureOutcome::Error {
+                code: 401 | 403 | 404 | 405,
+            } => self.photo_id = Some(String::new()),
+            GroupProfilePictureOutcome::Error { code } => {
+                self.observe_limit(Some(code), None);
+            }
+            GroupProfilePictureOutcome::Unchanged => {}
+        }
+        None
     }
 
     pub(crate) fn into_java(self, env: &mut JNIEnv) -> jni::errors::Result<jni::sys::jobject> {
@@ -140,31 +162,8 @@ pub(crate) async fn picture(
         Ok(ProfilePictureLookup::Found(pic)) if !pic.id.is_empty() && pic.id.len() <= 256 => {
             if pic.id == existing {
                 result.photo_id = Some(pic.id);
-            } else if trusted(&pic.url) {
-                // Use the session's no-redirect transport, never forward a signed URL to Android.
-                let http = client.http_client().clone();
-                let downloaded = tokio::task::spawn_blocking(move || {
-                    let response = http.execute_streaming(HttpRequest::get(pic.url)).ok()?;
-                    Some((
-                        response.status_code,
-                        if response.status_code == 200 {
-                            read_photo(response.body)
-                        } else {
-                            None
-                        },
-                    ))
-                })
-                .await
-                .ok()
-                .flatten();
-                match downloaded {
-                    Some((200, Some(bytes))) => {
-                        result.photo_id = Some(pic.id);
-                        result.jpeg = Some(bytes);
-                    }
-                    Some((429, _)) => result.backoff = 900,
-                    _ => {}
-                }
+            } else {
+                download(client, pic.id, pic.url, &mut result).await;
             }
         }
         Ok(ProfilePictureLookup::NotFound | ProfilePictureLookup::NotAuthorized) => {
@@ -174,6 +173,61 @@ pub(crate) async fn picture(
             result.rejected(&e);
         }
         _ => {}
+    }
+    Some(result)
+}
+
+async fn download(client: &Client, id: String, url: String, result: &mut Profile) {
+    if !trusted(&url) {
+        return;
+    }
+    // Use the session's no-redirect transport, never forward a signed URL to Android.
+    let http = client.http_client().clone();
+    let downloaded = tokio::task::spawn_blocking(move || {
+        let response = http.execute_streaming(HttpRequest::get(url)).ok()?;
+        Some((
+            response.status_code,
+            if response.status_code == 200 {
+                read_photo(response.body)
+            } else {
+                None
+            },
+        ))
+    })
+    .await
+    .ok()
+    .flatten();
+    match downloaded {
+        Some((200, Some(bytes))) => {
+            result.photo_id = Some(id);
+            result.jpeg = Some(bytes);
+        }
+        Some((429, _)) => result.backoff = 900,
+        _ => {}
+    }
+}
+
+/// The photo of a community's group. The community is asked, because the group itself only
+/// answers its members.
+pub(crate) async fn subgroup_picture(
+    client: &Client,
+    community: &Jid,
+    group: &Jid,
+    size: PictureType,
+) -> Option<Profile> {
+    let mut result = Profile::default();
+    let request = GetGroupProfilePicturesIq::with_type(&[(group.clone(), size)])
+        .with_to_jid(community.clone());
+    let pictures = match client.execute(request).await {
+        Ok(pictures) => pictures,
+        Err(error) => {
+            result.rejected(&error);
+            return Some(result);
+        }
+    };
+    let answer = pictures.into_iter().find(|p| p.group_jid == *group)?;
+    if let Some((id, url)) = result.subgroup_answer(answer.outcome()) {
+        download(client, id, url, &mut result).await;
     }
     Some(result)
 }
@@ -213,6 +267,38 @@ fn profile_rate_limits_keep_the_longest_server_delay() {
     assert!(profile.observe_limit(None, Some(3600)));
     assert!(profile.observe_limit(Some(429), Some(120)));
     assert_eq!(profile.backoff, 3600);
+}
+
+#[test]
+fn only_a_clear_answer_says_a_group_has_no_photo() {
+    let ask = |answer| {
+        let mut profile = Profile::default();
+        let photo = profile.subgroup_answer(answer);
+        (photo, profile.photo_id, profile.backoff)
+    };
+    let found = |id: Option<&str>| GroupProfilePictureOutcome::Found {
+        url: "u".into(),
+        direct_path: None,
+        photo_id: id.map(Into::into),
+    };
+    let error = |code| GroupProfilePictureOutcome::Error { code };
+    let nothing = Some(String::new());
+    assert_eq!(
+        ask(found(Some("7"))),
+        (Some(("7".into(), "u".into())), None, 0)
+    );
+    assert_eq!(
+        ask(found(None)),
+        (Some(("unnamed".into(), "u".into())), None, 0)
+    );
+    assert_eq!(
+        ask(GroupProfilePictureOutcome::NotFound),
+        (None, nothing.clone(), 0)
+    );
+    assert_eq!(ask(error(403)), (None, nothing.clone(), 0));
+    assert_eq!(ask(error(405)), (None, nothing, 0));
+    assert_eq!(ask(error(500)), (None, None, 0));
+    assert_eq!(ask(error(429)), (None, None, 900));
 }
 
 #[test]

@@ -56,7 +56,7 @@ State hoisting:
 
 ## Lifecycle collection
 
-Use `collectAsStateWithLifecycle` for Android state or the repository’s established lifecycle-aware equivalent (Destination: `collectAsStateWithLifecycleCompat()` for state and `CollectLatestWithLifecycle` for effects; raw `collectAsState(` fails `BrutalArchitectureGuardrailTest`). For transient effects, collect in a lifecycle-aware `LaunchedEffect`/host coroutine; do not convert effects to state.
+Use `collectAsStateWithLifecycle` for Android state or the repository’s established lifecycle-aware equivalent (WhatsYap uses `collectAsStateWithLifecycle` everywhere; do not add a raw `collectAsState`). For transient effects, collect in a lifecycle-aware `LaunchedEffect`/host coroutine; do not convert effects to state.
 
 KMP/common UI must use the project’s platform lifecycle bridge; do not import Android lifecycle into commonMain.
 

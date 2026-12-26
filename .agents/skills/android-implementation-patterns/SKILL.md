@@ -70,7 +70,7 @@ internal class ExampleViewModel(
                             else ExampleUiState.Content.Data(items)
                         },
                         onFailure = { error ->
-                            FocusLog.w(FocusEventId.EXAMPLE, "refresh failed type=${error::class.simpleName}")
+                            Log.w("WhatsYap", "Could not refresh: ${error.javaClass.simpleName}")
                             ExampleUiState.Content.Error(error.toUiText())
                         },
                     )
@@ -81,7 +81,7 @@ internal class ExampleViewModel(
 }
 ```
 
-One guard is enough: `cancel()` + `ensureActive()` stops a stale coroutine from writing state. Add an operation generation counter only when the source is a callback API that keeps delivering after cancellation (see references). The repository produces `Result` with `runCatchingNonCancellation`, so cancellation is never turned into an error. `FocusEventId.EXAMPLE` stands for a real constant from `FocusEventId`. Simple destination selection uses a host navigation callback directly from the UI action instead of an effect stream.
+One guard is enough: `cancel()` + `ensureActive()` stops a stale coroutine from writing state. Add an operation generation counter only when the source is a callback API that keeps delivering after cancellation (see references). The repository must rethrow `CancellationException` before it builds a failure `Result` (section 10). `UiText` is a placeholder: WhatsYap passes string resource IDs. Simple destination selection uses a host navigation callback directly from the UI action instead of an effect stream.
 
 ## 3. Compose route: lifecycle-aware state and direct navigation
 
@@ -91,7 +91,7 @@ fun ExampleRoute(
     viewModel: ExampleViewModel,
     onOpenItem: (ItemId) -> Unit,
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycleCompat()
+    val state by viewModel.state.collectAsStateWithLifecycle()
 
     ExampleScreen(
         state = state,
@@ -129,13 +129,18 @@ fun onHelpClicked() {
 
 This stream is intentionally lossy. It has no process-death or exactly-once guarantee and is unsuitable for payment, save completion, entitlement, destructive confirmation, or required navigation.
 
-Collect it only while the relevant UI lifecycle is active, using the project helper:
+Collect it only while the relevant UI lifecycle is active:
 
 ```kotlin
 val context = LocalContext.current
-CollectLatestWithLifecycle(viewModel.effects) { effect ->
-    when (effect) {
-        is ExampleEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message.asString(context))
+val owner = LocalLifecycleOwner.current
+LaunchedEffect(viewModel, owner) {
+    owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        viewModel.effects.collectLatest { effect ->
+            when (effect) {
+                is ExampleEffect.ShowMessage -> snackbarHostState.showSnackbar(effect.message.asString(context))
+            }
+        }
     }
 }
 ```
@@ -185,7 +190,7 @@ internal class SearchViewModel(
 
 ## 6. Offline-first local truth and atomic refresh
 
-Destination has no REST API; use this only for a future remote source. The Room transaction part applies to any multi-write local refresh.
+WhatsYap has no REST API: engine batches reach Room through `ChatStore.commit`. Use this only for another remote source. The Room transaction part applies to any multi-write.
 
 ```kotlin
 class ItemRepository(
@@ -198,7 +203,7 @@ class ItemRepository(
     fun observeItems(): Flow<List<Item>> =
         itemDao.observeAll().map { entities -> entities.map(ItemEntity::toDomain) }
 
-    suspend fun refresh(): Result<Unit> = runCatchingNonCancellation {
+    suspend fun refresh() { // throws; the caller maps errors as in section 10
         val response = api.getItems()
         database.withTransaction {
             itemDao.replaceAll(response.items.map(ItemDto::toEntity))
@@ -255,53 +260,37 @@ fun LocationSource.locations(): Flow<Location> = callbackFlow {
 
 Choose buffering deliberately. `conflate` is valid only when intermediate values may be dropped. Registration failure should close the flow with a mapped error. Always unregister in `awaitClose`; avoid retaining lifecycle owners in the callback source.
 
-## 9. Durable idempotent WorkManager work
+## 9. Durable background work
 
-Destination uses WorkManager's default factory, so a worker takes only `(Context, WorkerParameters)` and resolves dependencies from the composition root. A constructor-injected dependency crashes at runtime. Copy the shape of `PolicyReconcileWorker`:
+WhatsYap does not use WorkManager. Work that must survive the process has an owner already: `WebService` keeps accounts online, `RestoreAccounts` restarts them after boot or update, and `ScheduleAlarm` wakes the app for a scheduled message whose due time lives in the `Scheduled` table. Extend one of these before proposing WorkManager, which would be a new dependency.
 
-```kotlin
-internal class ExampleWorker(
-    appContext: Context,
-    params: WorkerParameters,
-) : CoroutineWorker(appContext, params) {
+Whatever wakes the work:
 
-    override suspend fun doWork(): Result {
-        val app = AppServices.destinationApplicationOrNull(applicationContext)
-            ?: return Result.retry()
-        if (!app.awaitUnlockedStartupReady()) return Result.retry()
-        val id = inputData.getString(KEY_ID) ?: return Result.failure()
-
-        return when (app.exampleRepository.process(id)) { // must be idempotent: retries repeat it
-            Outcome.Done, Outcome.AlreadyDone -> Result.success()
-            Outcome.Transient -> if (runAttemptCount < MAX_ATTEMPTS) Result.retry() else Result.failure()
-            Outcome.Permanent -> Result.failure()
-        }
-    }
-
-    companion object {
-        const val KEY_ID = "id"
-        private const val MAX_ATTEMPTS = 5
-    }
-}
-```
-
-Enqueue with `enqueueUniqueWork` keyed by the entity, pass stable IDs rather than payloads, define constraints/backoff, and log the terminal failure with `FocusLog`. Worker retry can repeat after partial completion.
+- keep the plan in Room and treat the alarm or worker only as a wake-up;
+- claim and record the work in one transaction, so a repeated wake-up cannot do it twice;
+- pass stable IDs, not payloads;
+- bound retries and define what happens when the work is far too late.
 
 ## 10. Cancellation-safe error mapping
 
-Use the project helper instead of writing a new wrapper:
+Rethrow cancellation first, then map the failure where the user or caller needs it:
 
 ```kotlin
-suspend fun save(rule: AppRule): Result<Unit> =
-    runCatchingNonCancellation { dao.upsert(rule.toEntity()) }
-        .onFailure { error ->
-            FocusLog.e(FocusEventId.EXAMPLE, "save failed pkg=${rule.packageName} type=${error::class.simpleName}", error)
-        }
+try {
+    session.openContact(jid, alias)
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    report(session.account, R.string.link_open_error)
+    null
+}
 ```
 
-`runCatchingNonCancellation` rethrows `CancellationException`. Map to a typed failure only where callers branch on it (for example `SQLiteException` -> storage, `SecurityException` -> missing platform permission). Let programming errors surface. Do not return an empty list, `null`, or success for an unknown exception merely to keep the UI running.
+For best-effort platform or cache work use `optionalWork("operation") { ... }` in `WebHost.kt`, which rethrows cancellation and logs one line. Never use it for delivery or database writes. Plain `runCatching` around a suspend call swallows cancellation. Do not return an empty list, `null`, or success for an unknown failure merely to keep the UI running.
 
 ## 11. Focused coroutine test
+
+WhatsYap has no `kotlinx-coroutines-test` dependency: its tests use Robolectric, `runBlocking`, and an injected `Clock`. Follow the neighbouring tests. The shape below applies only if that dependency is added on purpose.
 
 ```kotlin
 class MainDispatcherRule(
@@ -382,9 +371,9 @@ Test oracle:
 
 Do not preserve template types, layers, wrappers, or names that the repository does not need.
 
-## Destination good/bad pairs
+## WhatsYap good/bad pairs
 
-Read [references/destination-good-bad.md](references/destination-good-bad.md) before writing new Kotlin in this repo. It lists the common wrong shapes and the repo-correct replacement.
+Read [references/repo-good-bad.md](references/repo-good-bad.md) before writing new Kotlin in this repo. It lists the common wrong shapes and the repo-correct replacement.
 
 ## Additional robust patterns
 

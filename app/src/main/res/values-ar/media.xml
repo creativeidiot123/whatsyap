@@ -10,7 +10,6 @@
     <string name="media_queue_error">تعذرت إضافة المرفق إلى قائمة الانتظار. تحقق من التخزين والوصول إلى الحساب.</string>
     <string name="media_fetch_error">الملف غير متاح. تحقق من الاتصال والمساحة الخالية.</string>
     <string name="media_preview_error">لا يمكن معاينة هذا التنسيق على هذا الجهاز.</string>
-    <string name="media_stop">إيقاف</string>
     <string name="media_play">تشغيل</string>
     <string name="media_pause">إيقاف مؤقت</string>
     <string name="media_toggle">تشغيل / إيقاف مؤقت</string>

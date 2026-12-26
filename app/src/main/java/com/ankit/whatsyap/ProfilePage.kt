@@ -25,34 +25,19 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun ProfilePage(
     accounts: List<AccountState>, selected: String?, picker: () -> Unit, storage: () -> Unit,
-    openSettings: () -> Unit, settings: AccountSettings, visible: Boolean,
+    prefs: AppPrefs, change: PrefChanges, openAccount: (String) -> Unit, tool: (HomeTool) -> Unit,
+    settings: AccountSettings, visible: Boolean,
 ) {
     val profiles by settings.profiles.state.collectAsStateWithLifecycle()
     val saves by settings.saves.collectAsStateWithLifecycle()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val active = visible && lifecycle == Lifecycle.State.RESUMED
-    var menu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.nav_you), Modifier.weight(1f), style = MaterialTheme.typography.displaySmallEmphasized)
-            Box {
-                HomeHeaderButton({ menu = true }, stringResource(R.string.home_menu)) {
-                    Icon(Icons.Rounded.MoreVert, null)
-                }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text(stringResource(R.string.ui_home_accounts)) }, { menu = false; picker() },
-                        leadingIcon = { Icon(Icons.Rounded.ManageAccounts, null) })
-                    DropdownMenuItem({ Text(stringResource(R.string.storage_title)) }, { menu = false; storage() },
-                        leadingIcon = { Icon(Icons.Rounded.DataUsage, null) })
-                    DropdownMenuItem({ Text(stringResource(R.string.nav_settings)) }, { menu = false; openSettings() },
-                        leadingIcon = { Icon(Icons.Rounded.Settings, null) })
-                }
-            }
-        }
+    Column(Modifier.fillMaxSize().readable().padding(horizontal = 16.dp)) {
+        Text(stringResource(R.string.nav_you), Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.displaySmallEmphasized)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 106.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (accounts.isEmpty()) {
-                FilledTonalButton(picker, Modifier.fillMaxWidth()) { Text(stringResource(R.string.link_title)) }
+                FilledTonalButton(picker, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.link_title)) }
             }
             accounts.filter { selected == null || it.account.id == selected }.forEach { state ->
                 val id = state.account.id
@@ -64,16 +49,21 @@ internal fun ProfilePage(
                         }
                     }
                     val profile = profiles[id]
-                    ProfileCard(state, profile?.identity, profile)
+                    ProfileCard(state, profile?.identity, profile) { openAccount(id) }
                 }
             }
+            if (accounts.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SettingsRow(Icons.Rounded.Star, stringResource(R.string.starred_title), null) { tool(HomeTool.Starred) }
+                SettingsRow(Icons.Rounded.QrCode2, stringResource(R.string.my_code_title), null) { tool(HomeTool.MyCode) }
+            }
+            SettingsList(accounts, prefs, picker, storage, change, openAccount)
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ProfileCard(state: AccountState, identity: ProfileIdentity?, profile: AccountProfile?) {
+internal fun ProfileCard(state: AccountState, identity: ProfileIdentity?, profile: AccountProfile?, edit: (() -> Unit)? = null) {
     val photo = profile?.photo
     var expanded by remember(state.account.id, photo) { mutableStateOf(false) }
     if (expanded && photo != null) {
@@ -82,7 +72,9 @@ internal fun ProfileCard(state: AccountState, identity: ProfileIdentity?, profil
     }
     val number = identity?.number.orEmpty()
     val name = identity?.name.orEmpty().ifBlank { state.account.label }
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.secondaryContainer) {
+    val shape = MaterialTheme.shapes.extraLarge
+    Surface(if (edit == null) Modifier else Modifier.clip(shape).clickable(onClick = edit), shape,
+        MaterialTheme.colorScheme.secondaryContainer) {
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (photo == null) Avatar(name, 112) else {
@@ -92,7 +84,6 @@ internal fun ProfileCard(state: AccountState, identity: ProfileIdentity?, profil
             }
             Text(name, style = MaterialTheme.typography.headlineSmallEmphasized.copy(textDirection = TextDirection.Content), textAlign = TextAlign.Center)
             if (number.isNotBlank()) Text("+$number", style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr))
-            if (name != state.account.label) Text(state.account.label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
             profile?.about?.takeIf { it.isNotBlank() }?.let { about ->
                 HorizontalDivider(Modifier.padding(vertical = 10.dp))
                 Text(stringResource(R.string.wa_about), style = MaterialTheme.typography.labelLarge,

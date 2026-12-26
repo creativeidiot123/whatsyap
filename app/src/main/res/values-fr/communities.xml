@@ -7,13 +7,20 @@
     <string name="community_search_groups">Rechercher des groupes…</string>
     <string name="community_announcements">Annonces</string>
     <string name="community_no_groups">Aucun groupe dans cette communauté</string>
+    <string name="community_other_groups">Groupes que vous n\'avez pas rejoints</string>
+    <string name="community_join">Rejoindre le groupe</string>
+    <string name="community_joining">Adhésion en cours…</string>
+    <string name="community_join_requested">Demande envoyée</string>
+    <string name="community_join_waiting">Un admin doit vous accepter. Le groupe apparaîtra ici ensuite.</string>
+    <string name="community_join_refused">WhatsApp ne vous a pas laissé rejoindre ce groupe. Il est peut-être complet ou fermé aux nouveaux membres.</string>
+    <string name="community_join_failed">Impossible de rejoindre le groupe pour le moment. Réessayez plus tard.</string>
     <string name="community_no_groups_match">Aucun groupe correspondant</string>
     <string name="communities_empty_title">Aucune communauté</string>
     <string name="communities_empty_body">Vos communautés et leurs groupes apparaîtront ici après la synchronisation.</string>
     <plurals name="community_members_count">
-        <item quantity="one">%1$d membre</item>
-        <item quantity="many">%1$d membres</item>
-        <item quantity="other">%1$d membres</item>
+        <item quantity="one">%1$,d membre</item>
+        <item quantity="many">%1$,d membres</item>
+        <item quantity="other">%1$,d membres</item>
     </plurals>
     <plurals name="community_groups_count">
         <item quantity="one">%1$d groupe</item>

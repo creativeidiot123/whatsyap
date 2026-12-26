@@ -42,7 +42,7 @@ async fn four_offline_web_clients_never_share_a_session() {
                 handle,
                 "123@g.us",
                 "id",
-                "offline",
+                compose::Body::Text("offline".into()),
                 None,
                 Default::default()
             )
@@ -189,12 +189,70 @@ fn restriction_survives_reopen_without_spreading_to_other_accounts() {
     assert!(update.blocked());
     assert!(!load("update").blocked());
     assert!(!load("b").blocked());
-    fs::write(dir.join("b.tmp"), "partial").unwrap();
-    assert!(Policy::load(dir.join("b"), sink.clone()).is_err());
     fs::write(dir.join("a"), "1").unwrap();
     assert!(!load("a").blocked());
     fs::write(dir.join("a"), "bad").unwrap();
     assert!(Policy::load(dir.join("a"), sink).is_err());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn an_unfinished_cooldown_save_still_waits_but_never_locks_the_account_out() {
+    let dir = root("unfinished");
+    let sink = Arc::new(Recorder::default());
+    let hour = Duration::from_secs(3600);
+    let start = std::time::SystemTime::now();
+    let leftover = |name: &str, text: &str, written| {
+        let path = dir.join(name).with_extension("tmp");
+        fs::write(&path, text).unwrap();
+        let file = fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(written).unwrap();
+    };
+    let load = |name: &str| Policy::load(dir.join(name), sink.clone()).unwrap();
+
+    // Cut short: nobody knows how long the wait was, so it counts as an unknown ban from then on.
+    for (name, text) in [
+        ("empty", ""),
+        ("short", "17"),
+        ("cut-logout", "9223372036854"),
+        ("zeros", "\0\0\0"),
+    ] {
+        leftover(name, text, start - hour);
+        let policy = load(name);
+        assert!(!policy.permanent(), "{name}");
+        assert!(policy.recheck() > 22 * hour, "{name}");
+        assert!(policy.recheck() <= 23 * hour, "{name}");
+        leftover(name, text, start - 25 * hour);
+        assert!(!load(name).blocked(), "{name}");
+    }
+
+    // Written in full, only the last step is missing.
+    let soon = policy::now() + 600_000;
+    leftover("full", &soon.to_string(), start);
+    assert_eq!(policy::read(&dir.join("full")), Ok(soon));
+
+    // The longer wait counts, whichever file it is in.
+    fs::write(dir.join("both"), (soon + 1).to_string()).unwrap();
+    leftover("both", &soon.to_string(), start);
+    assert_eq!(policy::read(&dir.join("both")), Ok(soon + 1));
+    leftover("both", &(soon + 2).to_string(), start);
+    assert_eq!(policy::read(&dir.join("both")), Ok(soon + 2));
+
+    // A clock that was set back since doesn't add to the wait.
+    leftover("clock", "", start + 48 * hour);
+    let day = i64::try_from((24 * hour).as_millis()).unwrap();
+    assert!(policy::read(&dir.join("clock")).unwrap() <= policy::now() + day);
+
+    // A logout stays one, so the app can offer to remove the account.
+    fs::create_dir(dir.join("web-0")).unwrap();
+    leftover("web-0/blocked", &i64::MAX.to_string(), start - 48 * hour);
+    assert!(load("web-0/blocked").permanent());
+    assert!(blocked_for_good(0, &dir));
+
+    // The next save that works cleans up.
+    assert!(load("empty").restrict(Some(hour)));
+    assert!(!dir.join("empty.tmp").exists());
+    assert!(load("empty").recheck() > hour - Duration::from_secs(60));
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -295,5 +353,105 @@ fn pair_code_events_and_phone_validation_map_cleanly() {
     assert_eq!(recorded[5], (12, 2, String::new()));
     assert_eq!(recorded[6], (12, 0, String::new()));
     assert_eq!(recorded[7], (13, 0, String::new()));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn typing_names_the_person_only_in_groups() {
+    use whatsapp_rust::types::events::{ChatPresenceUpdate, Event, EventHandler};
+    use whatsapp_rust::wacore::types::{message::MessageSource, presence::ChatActivity};
+    #[derive(Default)]
+    struct Log(std::sync::Mutex<Vec<(i32, String)>>);
+    impl Sink for Log {
+        fn state(&self, code: i32, _: i64, data: &str) {
+            self.0.lock().unwrap().push((code, data.into()));
+        }
+        fn commit(&self, _: &[u8]) -> bool {
+            true
+        }
+    }
+    let dir = root("typing");
+    let log = Arc::new(Log::default());
+    let handler = Events(Policy::load(dir.join("blocked"), log.clone()).unwrap());
+    let typing = |chat: &str, sender: &str, is_group, state| {
+        let source = MessageSource {
+            chat: chat.parse().unwrap(),
+            sender: sender.parse().unwrap(),
+            is_group,
+            ..Default::default()
+        };
+        let update = ChatPresenceUpdate::builder()
+            .source(source)
+            .state(state)
+            .build();
+        handler.handle_event(Arc::new(Event::ChatPresence(update)));
+    };
+    typing("7@lid", "7@lid", false, ChatActivity::Typing);
+    typing("5@g.us", "7:3@lid", true, ChatActivity::RecordingAudio);
+    typing("5@g.us", "7:3@lid", true, ChatActivity::Idle);
+    assert_eq!(
+        *log.0.lock().unwrap(),
+        [
+            (22, "7@lid".to_string()),
+            (23, "5@g.us\n7@lid".to_string()),
+            (24, "5@g.us\n7@lid".to_string()),
+        ]
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_group_reports_how_many_are_online() {
+    use whatsapp_rust::types::events::{Event, EventHandler, PresenceUpdate};
+    use whatsapp_rust::wacore::types::presence::PresenceStatus;
+    use whatsapp_rust::{Interception, NodeBuilder};
+    #[derive(Default)]
+    struct Log(std::sync::Mutex<Vec<(i32, i64, String)>>);
+    impl Sink for Log {
+        fn state(&self, code: i32, value: i64, data: &str) {
+            self.0.lock().unwrap().push((code, value, data.into()));
+        }
+        fn commit(&self, _: &[u8]) -> bool {
+            true
+        }
+    }
+    let log = Arc::new(Log::default());
+    let hear = |tag: &'static str, from: &str, count: Option<&str>| {
+        let mut node = NodeBuilder::new(tag).attr("from", from);
+        if let Some(count) = count {
+            node = node.attr("count", count);
+        }
+        let bytes = whatsapp_rust::wacore_binary::marshal::marshal(&node.build()).unwrap();
+        // The first byte is the format, which a decoded stanza no longer has.
+        let stanza = OwnedNodeRef::new(bytes[1..].to_vec()).unwrap();
+        assert_eq!(
+            policy::online_count(log.as_ref(), &stanza),
+            Interception::Pass
+        );
+    };
+    hear("presence", "5@g.us", Some("12"));
+    hear("presence", "5@g.us", None);
+    hear("presence", "5@g.us", Some("many"));
+    hear("presence", "7@s.whatsapp.net", Some("3"));
+    hear("receipt", "5@g.us", Some("3"));
+    // The engine reports the same stanza again without its number.
+    let dir = root("online");
+    let handler = Events(Policy::load(dir.join("blocked"), log.clone()).unwrap());
+    for from in ["5@g.us", "7@s.whatsapp.net"] {
+        let update = PresenceUpdate::builder()
+            .from(from.parse().unwrap())
+            .status(PresenceStatus::Available)
+            .build();
+        handler.handle_event(Arc::new(Event::Presence(update)));
+    }
+    assert_eq!(
+        *log.0.lock().unwrap(),
+        [
+            (25, 12, "5@g.us".to_string()),
+            (25, 0, "5@g.us".to_string()),
+            (25, 0, "5@g.us".to_string()),
+            (21, 0, "7@s.whatsapp.net".to_string()),
+        ]
+    );
     fs::remove_dir_all(dir).unwrap();
 }

@@ -18,7 +18,7 @@ fn fallback_url_never_supplies_a_host_and_documents_keep_the_title() {
     doc.file_sha256 = Some(vec![2; 32]);
     doc.file_enc_sha256 = Some(vec![3; 32]);
     item.document_message = MessageField::some(doc);
-    let a = attachment(&item).unwrap();
+    let a = attachment(&item, false).unwrap();
     assert_eq!(a.name, "notes.pdf");
     assert_eq!(&a.ticket[105..], b"/v/file.enc?token=abc");
 }
@@ -45,13 +45,13 @@ fn descriptors_round_trip_and_reject_invalid_downloads() {
                 item.context_info().unwrap().stanza_id.as_deref(),
                 Some("id")
             );
-            let a = attachment(&item).unwrap();
+            let a = attachment(&item, false).unwrap();
             assert_eq!(a.ticket[0], $kind);
             assert_eq!(params(&a.ticket).unwrap().1, 1024);
             assert!(params(&a.ticket[..104]).is_none());
             part.file_length = Some(MAX + 1);
             item.$field = MessageField::some(part);
-            assert!(attachment(&item).is_none());
+            assert!(attachment(&item, false).is_none());
             item.$field = MessageField::none();
         }};
     }
@@ -96,4 +96,33 @@ fn streamed_sdk_payloads_round_trip_and_reject_corruption() {
         ciphertext[65536] ^= 1;
         assert!(decrypt(&ciphertext, &mut Vec::new()).is_err());
     }
+}
+
+#[test]
+fn album_and_gif_marks_round_trip_and_odd_options_are_refused() {
+    let raw = r#"{"gif":true,"album":{"id":"PARENT","index":1,"photos":1,"videos":1}}"#;
+    let options = extra::Options::parse(raw).unwrap();
+    let mut message = Message::default();
+    message.video_message = MessageField::some(wa::VideoMessage::default());
+    options.apply(&mut message, &"1@g.us".parse().unwrap());
+    assert_eq!(traits(&message, &message), "gif=1\nalbum=PARENT");
+    assert!(extra::Options::parse("").is_some());
+    assert!(extra::Options::parse(r#"{"unknown":1}"#).is_none());
+}
+
+#[test]
+fn only_a_channel_may_publish_a_file_without_a_key() {
+    let mut photo = wa::ImageMessage::default();
+    photo.file_length = Some(42);
+    photo.file_sha256 = Some(vec![2; 32]);
+    photo.direct_path = Some("/v/photo".into());
+    let mut message = Message::default();
+    message.image_message = MessageField::some(photo);
+    assert!(attachment(&message, false).is_none());
+    let ticket = attachment(&message, true).unwrap().ticket;
+    assert_eq!(ticket[0], 1 | extra::PLAIN);
+    let (source, size) = params(&ticket).unwrap();
+    assert_eq!(size, 42);
+    assert!(source.media_key().is_none());
+    assert_eq!(source.file_sha256(), Some([2; 32].as_slice()));
 }

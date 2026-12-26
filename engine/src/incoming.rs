@@ -16,6 +16,11 @@ use whatsapp_rust::{HookResult, InboundDurabilityHook};
 mod records;
 #[path = "sync.rs"]
 mod sync;
+#[path = "votes.rs"]
+mod votes;
+
+pub(crate) use records::describe;
+pub(crate) use votes::poll_secret;
 
 const MAX_BYTES: usize = 1 << 20;
 const MAX_RECORDS: u32 = 256;
@@ -44,7 +49,7 @@ pub(super) struct ContactFrame<'a> {
     pub verified_name: &'a str,
 }
 
-pub(super) fn trim_bounded(raw: &str, max_bytes: usize) -> &str {
+pub(crate) fn trim_bounded(raw: &str, max_bytes: usize) -> &str {
     let trimmed = raw.trim();
     if trimmed.len() <= max_bytes {
         return trimmed;
@@ -102,7 +107,7 @@ impl Batch {
         let source = &info.source;
         let chat = &source.chat;
         let status = info.is_status_stanza || chat.is_status_broadcast();
-        if (status && (source.is_from_me || !(source.sender.is_lid() || source.sender.is_pn())))
+        if (status && !(source.sender.is_lid() || source.sender.is_pn()))
             || !(status || chat.is_group() || chat.is_pn() || chat.is_lid())
             || (status && msg.is_view_once())
         {
@@ -117,6 +122,17 @@ impl Batch {
         }
         let base = msg.get_base_message();
         let time = info.timestamp.as_millis();
+        if status && let Some(r) = base.reaction_message.as_option() {
+            // A like. It only matters on an update of our own, which Kotlin checks.
+            let id = r.key.as_option().and_then(|k| k.id.as_deref());
+            return match (source.is_from_me, id) {
+                (false, Some(id)) => {
+                    let emoji = r.text.as_deref().unwrap_or_default();
+                    self.status_seen(id, &source.sender, emoji, time)
+                }
+                _ => Ok(()),
+            };
+        }
         if !status {
             if let Some(r) = base.reaction_message.as_option() {
                 let target_id = r
@@ -233,6 +249,12 @@ impl Batch {
                 (19, id.to_owned(), "")
             } else if let Some(text) = base.text_content().filter(|s| !s.is_empty()) {
                 (18, info.id.to_string(), text)
+            } else if base.image_message.is_set() || base.video_message.is_set() {
+                (
+                    18,
+                    info.id.to_string(),
+                    base.get_caption().unwrap_or_default(),
+                )
             } else {
                 return Ok(());
             }
@@ -255,11 +277,14 @@ impl Batch {
             .context_info()
             .and_then(|ctx| ctx.stanza_id.as_deref())
             .filter(|s| !blank(s) && kind <= 1);
-        let media = if kind <= 1 {
-            crate::media::attachment(base)
+        let media = if kind <= 1 || kind == 18 {
+            crate::media::attachment(base, false)
         } else {
             None
         };
+        if kind == 18 && body.is_empty() && media.is_none() {
+            return Ok(());
+        }
         let code = if quoted.is_some() { kind + 20 } else { kind };
         self.bytes
             .push(if media.is_some() { code | 32 } else { code });
@@ -268,7 +293,10 @@ impl Batch {
         self.bytes.extend(time.to_be_bytes());
         self.bytes.extend(expires_at.to_be_bytes());
         self.field(&chat.to_non_ad_string())?;
-        self.field(alias)?;
+        // Every status shares one address, so its color travels where a chat has its alias.
+        let color = base.extended_text_message.background_argb;
+        let color = color.map(|c| c.to_string()).unwrap_or_default();
+        self.field(if kind == 18 { &color } else { alias })?;
         self.field(&id)?;
         self.field(&source.sender.to_non_ad_string())?;
         self.field(body)?;
@@ -279,6 +307,7 @@ impl Batch {
             self.field(media.mime)?;
             self.field(media.name)?;
             self.field(media.caption)?;
+            self.field(&crate::media::traits(msg, base))?;
             self.bytes.extend(media.seconds.to_be_bytes());
             self.bytes
                 .extend(u32::try_from(media.preview.len())?.to_be_bytes());
@@ -291,11 +320,14 @@ impl Batch {
             }
         }
         self.count += 1;
+        if kind <= 1 {
+            self.link(info, alias, base)?;
+        }
         Ok(())
     }
 
     pub(super) fn contact(&mut self, frame: ContactFrame<'_>) -> HookResult {
-        if !(frame.jid.is_pn() || frame.jid.is_lid()) || frame.flags == 0 {
+        if !(frame.jid.is_pn() || frame.jid.is_lid()) {
             return Ok(());
         }
         let saved = trim_bounded(frame.saved_name, 256);
@@ -309,13 +341,14 @@ impl Batch {
         if (flags & CONTACT_HAS_VERIFIED) != 0 && verified.is_empty() {
             flags &= !CONTACT_HAS_VERIFIED;
         }
-        if flags == 0 {
+        let valid_alias = opposite_jid(frame.jid, Some(frame.alias)).unwrap_or_default();
+        // Without a name, knowing which number belongs to a hidden address is still worth keeping.
+        if flags == 0 && valid_alias.is_empty() {
             return Ok(());
         }
         if self.count >= MAX_RECORDS {
             return Err("batch record limit reached".into());
         }
-        let valid_alias = opposite_jid(frame.jid, Some(frame.alias)).unwrap_or_default();
         self.bytes.extend([25, flags]);
         self.bytes.extend(frame.at.max(0).to_be_bytes());
         self.bytes.extend(0_i64.to_be_bytes());
@@ -357,6 +390,7 @@ impl Batch {
     pub(super) fn reaction(&mut self, frame: ReactionFrame<'_>) -> HookResult {
         if !(frame.chat.is_group() || frame.chat.is_pn() || frame.chat.is_lid())
             || blank(frame.target_id)
+            || (!frame.from_me && blank(frame.reactor))
             || frame.emoji.len() > 64
             || frame.emoji.contains('\n')
             || frame.at <= 0
@@ -401,6 +435,19 @@ impl Batch {
         self.field(&chat.to_non_ad_string())?;
         self.field(alias)?;
         self.field(target_id)?;
+        self.field("")?;
+        self.field("")?;
+        self.count += 1;
+        Ok(())
+    }
+
+    /// How far one of our messages got: 3 sent, 4 delivered, 5 read, 6 failed.
+    pub(super) fn level(&mut self, chat: &Jid, alias: &str, id: &str, kind: u8) -> HookResult {
+        self.bytes.extend([kind, u8::from(chat.is_group())]);
+        self.bytes.extend([0; 16]);
+        self.field(&chat.to_non_ad_string())?;
+        self.field(alias)?;
+        self.field(id)?;
         self.field("")?;
         self.field("")?;
         self.count += 1;
@@ -491,6 +538,15 @@ impl Incoming {
                     ReceiptType::Read | ReceiptType::Played => 5,
                     _ => return,
                 };
+                if r.source.chat.is_status_broadcast() {
+                    let mut batch = Batch::default();
+                    for id in ids.iter().filter(|_| level == 5).take(MAX_RECORDS as usize) {
+                        let at = r.timestamp.as_millis();
+                        let _ = batch.status_seen(id, &r.source.sender, "", at);
+                    }
+                    let _ = self.commit(batch).await;
+                    return;
+                }
                 if r.source.chat.is_group() {
                     let at = r.timestamp.as_millis();
                     let _ = self
@@ -509,22 +565,15 @@ impl Incoming {
             return;
         }
         let alternate = alias(client, chat).await.unwrap_or_default();
-        let address = chat.to_non_ad_string();
         for chunk in ids.chunks(MAX_RECORDS as usize) {
             let mut batch = Batch::default();
             for id in chunk {
                 if blank(id) {
                     continue;
                 }
-                batch.bytes.push(kind);
-                batch.bytes.push(u8::from(chat.is_group()));
-                batch.bytes.extend([0; 16]);
-                for value in [address.as_str(), &alternate, id, "", ""] {
-                    if batch.field(value).is_err() {
-                        return;
-                    }
+                if batch.level(chat, &alternate, id, kind).is_err() {
+                    return;
                 }
-                batch.count += 1;
             }
             if self.commit(batch).await.is_err() {
                 return;
@@ -559,14 +608,19 @@ impl InboundDurabilityHook for Incoming {
             let alternate = alias(&client, &item.info.source.chat)
                 .await
                 .unwrap_or_default();
-            let mut row = Batch::default();
-            let encoded = row.push(
-                &item.info,
-                &item.message,
-                item.ephemeral_expiration,
-                &alternate,
-            );
-            if encoded.is_err() {
+            let vote = votes::vote(&client, item, &alternate).await;
+            let is_vote = vote.is_some();
+            let mut row = vote.unwrap_or_default();
+            if !is_vote
+                && row
+                    .push(
+                        &item.info,
+                        &item.message,
+                        item.ephemeral_expiration,
+                        &alternate,
+                    )
+                    .is_err()
+            {
                 // One record that can't be encoded must not hold back its neighbours forever.
                 row = Batch::default();
                 row.push_notice(&item.info, &alternate, "unsupported")?;
@@ -583,24 +637,28 @@ impl InboundDurabilityHook for Incoming {
             if !item.info.source.is_from_me {
                 let sender = &item.info.source.sender;
                 let push = clean_push_name(item.info.push_name.as_str());
-                if (sender.is_pn() || sender.is_lid()) && !push.is_empty() {
+                let business = item.info.verified_name.as_ref();
+                let verified = business.and_then(|v| v.name.as_deref()).unwrap_or_default();
+                if sender.is_pn() || sender.is_lid() {
                     let key = (sender.to_non_ad_string(), push.to_owned());
                     if seen_push.insert(key) {
+                        let told = item.info.source.sender_alt.as_ref().map(Jid::to_string);
                         let sender_alt = if sender.to_non_ad() == item.info.source.chat.to_non_ad()
                         {
                             alternate
                         } else {
-                            alias(&client, sender).await.unwrap_or_default()
+                            let told = opposite_jid(sender, told.as_deref());
+                            resolve_alias(&client, sender, told).await
                         };
                         let mut contact_row = Batch::default();
                         contact_row.contact(ContactFrame {
                             jid: sender,
                             alias: &sender_alt,
-                            flags: CONTACT_HAS_PUSH,
+                            flags: CONTACT_HAS_PUSH | CONTACT_HAS_VERIFIED,
                             at: item.info.timestamp.as_millis(),
                             saved_name: "",
                             push_name: push,
-                            verified_name: "",
+                            verified_name: verified,
                         })?;
                         if contact_row.count > 0 {
                             if batch.count + contact_row.count > MAX_RECORDS

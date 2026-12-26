@@ -241,6 +241,24 @@ fn contact_frame_validates_jids_aliases_and_pushname_sentinel() {
     assert!(batch.bytes.windows(7).any(|w| w == b"999@lid"));
     assert!(batch.bytes.windows(5).any(|w| w == b"Alice"));
 
+    // No name, but the hidden address of a number is worth a row. Neither is not.
+    for (alias, rows) in [("999@lid", 1), ("", 0)] {
+        let mut nameless = Batch::default();
+        nameless
+            .contact(ContactFrame {
+                jid: &pn,
+                alias,
+                flags: CONTACT_HAS_PUSH | CONTACT_HAS_VERIFIED,
+                at: 500,
+                saved_name: "",
+                push_name: "",
+                verified_name: "",
+            })
+            .unwrap();
+        assert_eq!(nameless.count, rows);
+        assert!(rows == 0 || nameless.bytes[..2] == [25, 0]);
+    }
+
     // Same-domain alias is dropped rather than emitted.
     let mut same_domain = Batch::default();
     same_domain
@@ -421,6 +439,56 @@ async fn an_old_message_does_not_inherit_the_timer_its_chat_has_now() {
 }
 
 #[tokio::test]
+async fn our_old_messages_keep_how_far_they_got() {
+    use whatsapp_rust::waproto::whatsapp::web_message_info::Status;
+    let sent = |id: &str, from_me: bool, status: Status| {
+        let mut entry = past(id, Message::text("hi"));
+        let web = entry.message.as_option_mut().unwrap();
+        web.status = Some(status);
+        web.key.as_option_mut().unwrap().from_me = Some(from_me);
+        entry
+    };
+    let batches = import(
+        "status-history",
+        &conversation(vec![
+            sent("read", true, Status::READ),
+            sent("played", true, Status::PLAYED),
+            sent("arrived", true, Status::DELIVERY_ACK),
+            sent("waiting", true, Status::SERVER_ACK),
+            sent("theirs", false, Status::READ),
+        ]),
+    )
+    .await;
+    let mut rest = &batches[0][8..];
+    let mut records = Vec::new();
+    while !rest.is_empty() {
+        let kind = rest[0];
+        rest = &rest[18..];
+        let fields: Vec<String> = (0..5)
+            .map(|_| {
+                let (len, tail) = rest.split_at(4);
+                let len = u32::from_be_bytes(len.try_into().unwrap()) as usize;
+                let (text, tail) = tail.split_at(len);
+                rest = tail;
+                String::from_utf8(text.to_vec()).unwrap()
+            })
+            .collect();
+        records.push((kind, fields[2].clone()));
+    }
+    let expected = [
+        (8, "read"),
+        (5, "read"),
+        (8, "played"),
+        (5, "played"),
+        (8, "arrived"),
+        (4, "arrived"),
+        (8, "waiting"),
+        (7, "theirs"),
+    ];
+    assert_eq!(records, expected.map(|(kind, id)| (kind, id.to_owned())));
+}
+
+#[tokio::test]
 async fn one_unreadable_message_or_a_full_batch_never_loses_a_history_chunk() {
     let huge = past("huge", Message::text("x".repeat(MAX_BYTES)));
     let batches = import(
@@ -443,6 +511,25 @@ async fn one_unreadable_message_or_a_full_batch_never_loses_a_history_chunk() {
     let batches = import("full-history", &sync).await;
     assert_eq!(batches.len(), 2);
     assert!(batches[1].windows(3).any(|w| w == b"Ana"));
+}
+
+#[test]
+fn a_reaction_from_nobody_is_left_out() {
+    let chat: Jid = "123@g.us".parse().unwrap();
+    for (reactor, from_me, count) in [("", false, 0), ("", true, 1), ("456@lid", false, 1)] {
+        let mut batch = Batch::default();
+        let frame = ReactionFrame {
+            chat: &chat,
+            alias: "",
+            target_id: "m",
+            reactor,
+            emoji: "x",
+            from_me,
+            at: 5,
+        };
+        batch.reaction(frame).unwrap();
+        assert_eq!(batch.count, count, "{reactor} {from_me}");
+    }
 }
 
 #[test]

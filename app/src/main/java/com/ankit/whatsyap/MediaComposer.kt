@@ -2,9 +2,7 @@ package com.ankit.whatsyap
 
 import android.Manifest
 import android.content.Context
-import android.media.MediaRecorder
 import android.net.Uri
-import android.os.Build
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -30,8 +28,12 @@ import kotlinx.coroutines.*
 internal class MediaActions(
     val attach: () -> Unit,
     val camera: () -> Unit,
-    val record: () -> Unit,
+    val voice: VoiceRecorder,
+    /** Asks for the microphone when it is still missing. */
+    val canRecord: () -> Boolean,
     val receive: (List<Uri>) -> Unit,
+    /** Sends one finished file right away, for example a sticker. */
+    val send: (File, MediaSpec) -> Unit,
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -60,7 +62,7 @@ internal fun rememberMediaPasteReceiver(
 @Composable
 internal fun rememberMediaComposer(
     account: Account, chat: Chat, contacts: ContactBook, reply: String?, quoted: Message?,
-    onQueued: (String?) -> Unit, onRecording: (Boolean) -> Unit, writer: () -> AccountWriter?,
+    onQueued: (String?) -> Unit, onRecording: (Boolean) -> Unit, tools: ((ChatTool) -> Unit)? = null, writer: () -> AccountWriter?,
 ): MediaActions {
     val context = LocalContext.current
     val words = androidx.compose.ui.platform.LocalResources.current
@@ -70,7 +72,6 @@ internal fun rememberMediaComposer(
     var photoQuality by rememberSaveable { mutableStateOf(PhotoQuality.Hd) }
     var selectedReply by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
-    var recording by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf<Job?>(null) }
     var preparing by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var staged by remember { mutableStateOf<List<StagedAttachment>>(emptyList()) }
@@ -83,7 +84,23 @@ internal fun rememberMediaComposer(
         onDispose { latestStaged.value.forEach { it.file.delete() } }
     }
 
-    fun isIdle(): Boolean = busy == null && staged.isEmpty() && !sending && !recording
+    if (staged.isNotEmpty() || busy != null) KeepOrientation()
+
+    val latestReply by rememberUpdatedState(reply?.takeIf { it == quoted?.id && quoted.canQuoteLive() })
+    val latestQueued by rememberUpdatedState(onQueued)
+    suspend fun queue(file: File, spec: MediaSpec) {
+        val target = requireNotNull(writer())
+        check(target.account.id == account.id)
+        val replyId = latestReply
+        target.writeOutgoing(chat.id) { files.queue(this, chat.id, file, spec, replyId) }
+        latestQueued(replyId)
+    }
+    val voice = remember(files) {
+        VoiceRecorder(context.applicationContext, scope, onRecording, onReady = ::queue, onError = { error = R.string.media_record_error })
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { voice.leave() }
+
+    fun isIdle(): Boolean = busy == null && staged.isEmpty() && !sending && voice.mode == VoiceRecorder.Mode.Idle
 
     fun clearStaged() {
         if (sending) return
@@ -167,11 +184,8 @@ internal fun rememberMediaComposer(
         handleCameraResult(captured, MediaKind.Video)
     }
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            if (isIdle()) recording = true
-        } else {
-            error = R.string.media_mic_error
-        }
+        // The finger is long gone by now, so the next press records.
+        if (!granted) error = R.string.media_mic_error
     }
 
     fun launchCamera(video: Boolean) {
@@ -221,20 +235,9 @@ internal fun rememberMediaComposer(
                     error = R.string.media_prepare_error
                 }
             },
+            tools = tools,
             onDismiss = { picker = false },
         )
-    }
-
-    if (recording) {
-        RecordingDialog(context, onRecording, onCancel = { recording = false }) { result ->
-            recording = false
-            if (result != null) {
-                skippedCount = 0
-                staged = listOf(StagedAttachment(file = result.first, spec = result.second))
-            } else {
-                error = R.string.media_record_error
-            }
-        }
     }
 
     if (busy != null && staged.isEmpty()) {
@@ -245,11 +248,11 @@ internal fun rememberMediaComposer(
                     preparing?.let { (current, total) ->
                         if (total > 1) Text(stringResource(R.string.media_preparing_progress, current, total))
                     }
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
-                TextButton({ busy?.cancel() }) { Text(stringResource(android.R.string.cancel)) }
+                TextButton({ busy?.cancel() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(android.R.string.cancel)) }
             },
         )
     }
@@ -270,11 +273,14 @@ internal fun rememberMediaComposer(
                 staged = staged.filterNot { it.id == id }
                 if (staged.isEmpty()) skippedCount = 0
             },
+            onEdit = { id, edited ->
+                staged = staged.map { if (it.id == id) edited(it) else it }
+            },
             onDismiss = { clearStaged() },
             onSend = { captionSnapshot ->
                 if (sending || staged.isEmpty()) return@AttachmentPreviewSheet
                 sending = true
-                val snapshot = staged
+                val snapshot = staged.asAlbum()
                 val replyId = validReply
                 scope.launch {
                     val remaining = snapshot.toMutableList()
@@ -283,7 +289,8 @@ internal fun rememberMediaComposer(
                         val target = requireNotNull(writer())
                         check(target.account.id == account.id)
                         snapshot.forEachIndexed { index, item ->
-                            val readySpec = item.spec.copy(caption = captionSnapshot[item.id].orEmpty().trim())
+                            if (item.spec.extra.gif) muteVideo(context.applicationContext, item.file)
+                            val readySpec = item.spec.copy(caption = captionSnapshot[item.id].orEmpty().trim(), size = item.file.length())
                             val itemReply = if (index == 0) replyId else null
                             target.writeOutgoing(chat.id) { files.queue(this, chat.id, item.file, readySpec, itemReply) }
                             queuedAny = true
@@ -313,7 +320,7 @@ internal fun rememberMediaComposer(
         AlertDialog(
             onDismissRequest = { error = null },
             text = { Text(stringResource(reason)) },
-            confirmButton = { TextButton({ error = null }) { Text(stringResource(R.string.common_ok)) } },
+            confirmButton = { TextButton({ error = null }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.common_ok)) } },
         )
     }
 
@@ -330,16 +337,25 @@ internal fun rememberMediaComposer(
                 launchCamera(video = false)
             }
         },
-        record = {
-            if (isIdle()) {
-                selectedReply = reply
-                mic.launch(Manifest.permission.RECORD_AUDIO)
-            }
+        voice = voice,
+        canRecord = {
+            val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!granted && isIdle()) mic.launch(Manifest.permission.RECORD_AUDIO)
+            granted && isIdle()
         },
         receive = { uris ->
             if (uris.isNotEmpty() && isIdle()) {
                 selectedReply = reply
                 stageUris(uris, requested = null)
+            }
+        },
+        send = { file, spec ->
+            scope.launch {
+                try { queue(file, spec) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { error = R.string.media_queue_error }
+                finally { withContext(NonCancellable + Dispatchers.IO) { file.delete(); MediaExtra.soundFile(file).delete() } }
             }
         },
     )
@@ -361,96 +377,3 @@ internal fun MediaSpec.title(context: Context) =
         Formatter.formatShortFileSize(context, size) + if (seconds > 0) " · " + mediaTime(seconds) else ""
 
 internal fun mediaTime(seconds: Int) = "%d:%02d".format(seconds / 60, seconds % 60)
-
-@Composable
-private fun RecordingDialog(context: Context, onRecording: (Boolean) -> Unit, onCancel: () -> Unit, done: (Pair<File, MediaSpec>?) -> Unit) {
-    val stop = remember { CompletableDeferred<Unit>() }
-    var started by remember { mutableLongStateOf(0) }
-    var seconds by remember { mutableIntStateOf(0) }
-    // The recomposer can be paused while backgrounded. Stop the recorder directly.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        stop.cancel()
-        onCancel()
-    }
-    LaunchedEffect(Unit) {
-        var file: File? = null
-        try {
-            val result = withContext(Dispatchers.IO) {
-                val tmp = File.createTempFile("voice-", ".part", context.cacheDir)
-                file = tmp
-                recordVoice(context, tmp, stop) { started = android.os.SystemClock.elapsedRealtime() }
-            }
-            done(result)
-            file = null
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { done(null) }
-        finally { file?.delete() }
-    }
-    if (started > 0) DisposableEffect(Unit) {
-        onRecording(true)
-        onDispose { onRecording(false) }
-    }
-    LaunchedEffect(started) {
-        while (started > 0 && !stop.isCompleted) {
-            seconds = ((android.os.SystemClock.elapsedRealtime() - started) / 1000).toInt()
-            delay(200)
-        }
-    }
-    AlertDialog(onDismissRequest = onCancel, title = { Text(stringResource(R.string.peer_recording)) },
-        text = { Text(mediaTime(seconds), style = MaterialTheme.typography.headlineLarge) },
-        confirmButton = {
-            Button({ stop.complete(Unit) }, enabled = seconds >= 1) { Text(stringResource(R.string.media_stop)) }
-        },
-        dismissButton = { TextButton(onCancel) { Text(stringResource(android.R.string.cancel)) } })
-}
-
-// Called on IO. On older devices the same fallback as V1 produces a regular AAC attachment.
-@Suppress("DEPRECATION")
-internal suspend fun recordVoice(context: Context, file: File, stop: Deferred<Unit>, started: () -> Unit): Pair<File, MediaSpec> {
-    fun start(opus: Boolean): MediaRecorder {
-        val recorder = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(context) else MediaRecorder()
-        try {
-            recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
-            if (opus && Build.VERSION.SDK_INT >= 29) {
-                recorder.setOutputFormat(MediaRecorder.OutputFormat.OGG)
-                recorder.setAudioEncoder(MediaRecorder.AudioEncoder.OPUS)
-            } else {
-                recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            }
-            recorder.setAudioChannels(1)
-            recorder.setAudioSamplingRate(48000)
-            recorder.setAudioEncodingBitRate(if (opus) 32000 else 64000)
-            recorder.setOutputFile(file)
-            recorder.prepare()
-            recorder.start()
-            return recorder
-        } catch (e: Exception) {
-            recorder.release()
-            throw e
-        }
-    }
-    var opus = Build.VERSION.SDK_INT >= 29
-    val recorder = try { start(opus) } catch (e: Exception) {
-        if (!opus || e is SecurityException) throw e
-        opus = false
-        start(false)
-    }
-    val since = android.os.SystemClock.elapsedRealtime()
-    val peaks = ArrayList<Int>()
-    try {
-        started()
-        withTimeoutOrNull(600_000) {
-            while (!stop.isCompleted) {
-                delay(100)
-                if (opus) peaks.add(recorder.maxAmplitude)
-            }
-            stop.await() // Propagate background cancellation before publishing the clip.
-        }
-        recorder.stop()
-    } finally { recorder.release() }
-    val seconds = ((android.os.SystemClock.elapsedRealtime() - since) / 1000).toInt()
-    require(seconds > 0 && file.length() in 1..MEDIA_LIMIT)
-    return file to if (opus) MediaSpec(MediaKind.Voice, "audio/ogg; codecs=opus", "voice.ogg", file.length(), seconds, preview = waveform(peaks))
-        else MediaSpec(MediaKind.Audio, "audio/mp4", "recording.m4a", file.length(), seconds)
-}

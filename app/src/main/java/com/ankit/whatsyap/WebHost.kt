@@ -35,6 +35,7 @@ class WebApp : Application() {
         scope.launch(Dispatchers.IO) { optionalWork("cache maintenance") { MediaCache.maintain(this@WebApp) } }
         val launched = SystemClock.now()
         scope.launch(Dispatchers.IO) {
+            optionalWork("profile photo cleanup") { SavedFaces.tidy(cacheDir, launched) }
             // Staged imports and recordings can survive a process kill before confirmation.
             optionalWork("staged file cleanup") {
                 java.io.File(cacheDir, "open-documents").listFiles().orEmpty()
@@ -209,17 +210,26 @@ internal class WebHost(private val app: Application, private val scope: Coroutin
 
     suspend fun observe(web: WebConnection, writer: AccountWriter): Unit = coroutineScope {
         launch(Dispatchers.IO) {
-            combine(wifi, web.state, MediaCache.automaticEnabled(app)) { network, state, enabled ->
-                enabled && network && state == WebState.Online
+            combine(wifi, web.state, MediaCache.automaticLimit(app)) { network, state, limit ->
+                if (network && state == WebState.Online) limit else 0
             }
-                .distinctUntilChanged().collectLatest { allowed ->
-                    if (allowed) optionalWork("automatic downloads") { web.cacheIncoming(writer) }
+                .distinctUntilChanged().collectLatest { limit ->
+                    if (limit > 0) optionalWork("automatic downloads") { web.cacheIncoming(writer) }
                 }
         }
         launch {
             web.state.map { it == WebState.Online }.distinctUntilChanged().collectLatest { online ->
                 if (online) web.followVisibility(visible)
             }
+        }
+        launch {
+            // Also in the background, where we are never announced. The announcement is a second chance.
+            combine(web.state.map { it == WebState.Online }, web.announced) { online, here -> online to here }
+                .distinctUntilChanged().collect { (online) ->
+                    if (online) optionalWork("closed chats") {
+                        web.followed?.finishLeaving { AppPreferencesStore.quietClosedChats(app) }
+                    }
+                }
         }
         val gate = SwitchGate(elapsedRealtime())
         switches.collect {
@@ -242,7 +252,13 @@ internal suspend fun WebConnection.followVisibility(visible: Flow<Boolean>, away
     visible.collectLatest { shown ->
         if (shown == sent) return@collectLatest
         if (!shown) delay(awayAfterMs)
-        optionalWork("presence") { if (network(if (shown) 1 else 0)) sent = shown }
+        // Right after linking, WhatsApp hasn't sent our own name yet and the engine can't announce us. Nobody's
+        // typing arrives until it has, so try again a few times.
+        for (wait in longArrayOf(2_000, 5_000, 15_000, 60_000, 0)) {
+            optionalWork("presence") { if (network(if (shown) 1 else 0)) sent = shown }
+            if (sent == shown || !shown || wait == 0L) break
+            delay(wait)
+        }
     }
 }
 

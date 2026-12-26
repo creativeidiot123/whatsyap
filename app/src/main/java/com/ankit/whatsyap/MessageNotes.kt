@@ -10,9 +10,18 @@ private fun String.values() = split('\n').drop(1)
 
 /** Text worth copying, searching or quoting. Empty when the note only names a kind of message. */
 internal fun noteBody(note: String): String = when (note.substringBefore('\n')) {
-    "poll", "event", "contact", "invite", "sticker" -> note.values().firstOrNull().orEmpty()
+    POLL_MANY, POLL_ONE, "event", "invite", "sticker" -> note.values().firstOrNull().orEmpty()
+    "contact" -> noteContacts(note).joinToString(", ") { it.name }
     "location" -> note.values().getOrNull(1).orEmpty()
     else -> ""
+}
+
+/** The people on a contact card. The number is "+…", or empty when the card has none. */
+internal class CardContact(val name: String, val phone: String)
+
+internal fun noteContacts(note: String): List<CardContact> {
+    if (note.substringBefore('\n') != "contact") return emptyList()
+    return note.values().chunked(2).map { CardContact(it[0], it.getOrNull(1).orEmpty()) }.filter { it.name.isNotBlank() }
 }
 
 /** "geo" link for a location that has coordinates. */
@@ -58,11 +67,20 @@ internal fun Resources.summaryWords(summary: ChatSummary, contacts: ContactBook)
         .filter { it.isNotBlank() }.joinToString(" · ")
 }
 
+/** The inbox line beside an icon that shows the kind: what was written with it, or the kind when nothing was. */
+internal fun Resources.iconWords(summary: ChatSummary): String {
+    val note = summary.lastNote.orEmpty()
+    val text = summary.lastText.orEmpty()
+    val kind = MediaKind.entries.find { it.name.equals(note, ignoreCase = true) }
+    val written = if (kind != null && text.startsWith(kind.label)) text.removePrefix(kind.label).removePrefix(" · ") else noteBody(note)
+    return written.ifBlank { kindName(note.substringBefore('\n')) }
+}
+
 private fun Resources.mediaWords(kind: MediaKind, name: String, caption: String) =
     listOf(kindName(kind.name.lowercase()), name.takeIf { kind == MediaKind.Document }.orEmpty(), caption)
         .filter { it.isNotBlank() }.joinToString(" · ")
 
-private fun Resources.kindName(code: String): String = getString(when (code) {
+internal fun Resources.kindName(code: String): String = getString(when (code) {
     "photo" -> R.string.media_photo
     "video" -> R.string.media_video
     "audio" -> R.string.media_audio
@@ -72,7 +90,7 @@ private fun Resources.kindName(code: String): String = getString(when (code) {
     "location" -> R.string.note_location
     "live_location" -> R.string.note_live_location
     "contact" -> R.string.note_contact
-    "poll" -> R.string.note_poll
+    POLL_MANY, POLL_ONE -> R.string.note_poll
     "event" -> R.string.note_event
     "invite" -> R.string.note_invite
     "call" -> R.string.note_call
@@ -92,7 +110,7 @@ internal fun Resources.noteWords(note: String, contacts: ContactBook, full: Bool
     if (!full) return head
     val options = values.drop(1).filter { it.isNotBlank() }
     return when (code) {
-        "poll" -> (listOf(head) + options.map { "• $it" }).joinToString("\n")
+        POLL_MANY, POLL_ONE -> (listOf(head) + options.map { "• $it" }).joinToString("\n")
         "event" -> listOfNotNull(head, values.getOrNull(1)?.toLongOrNull()?.takeIf { it in 1..MAX_EVENT_SECONDS }?.let {
             java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
                 .format(java.util.Date(it * 1000))

@@ -21,6 +21,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +50,7 @@ internal fun AttachmentPickerSheet(
     onRecordVideo: () -> Unit,
     onDocument: () -> Unit,
     onAudio: () -> Unit,
+    tools: ((ChatTool) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -107,6 +111,14 @@ internal fun AttachmentPickerSheet(
                     modifier = Modifier.weight(1f),
                     onClick = { onDismiss(); onAudio() },
                 )
+            }
+            if (tools != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for ((tool, icon, label) in listOf(
+                    Triple(ChatTool.Place, Icons.Rounded.Place, R.string.note_location),
+                    Triple(ChatTool.Contacts, Icons.Rounded.Person, R.string.note_contact),
+                    Triple(ChatTool.Poll, Icons.Rounded.Poll, R.string.note_poll),
+                )) CompactAttachmentTile(icon, stringResource(label), scheme.secondaryContainer, scheme.onSecondaryContainer,
+                    Modifier.weight(1f)) { onDismiss(); tools(tool) }
             }
             HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.55f))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -213,6 +225,7 @@ internal fun AttachmentPreviewSheet(
     quotedText: String?,
     sending: Boolean,
     onRemove: (String) -> Unit,
+    onEdit: (String, (StagedAttachment) -> StagedAttachment) -> Unit,
     onDismiss: () -> Unit,
     onSend: (Map<String, String>) -> Unit,
 ) {
@@ -228,6 +241,8 @@ internal fun AttachmentPreviewSheet(
     val activeIndex = items.indexOfFirst { it.id == selectedId }.let { if (it >= 0) it else 0 }
     val activeItem = items[activeIndex]
     LaunchedEffect(activeItem.id) { selectedId = activeItem.id }
+    var editing by remember { mutableStateOf<StagedAttachment?>(null) }
+    editing?.let { item -> EditStaged(item, { editing = null }) { onEdit(item.id, it) } }
 
     ModalBottomSheet(
         onDismissRequest = { if (!sending) onDismiss() },
@@ -263,7 +278,7 @@ internal fun AttachmentPreviewSheet(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss, enabled = !sending) {
+                IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes(), enabled = !sending) {
                     Icon(Icons.Rounded.Close, stringResource(R.string.close))
                 }
             }
@@ -285,7 +300,7 @@ internal fun AttachmentPreviewSheet(
 
             Surface(color = scheme.surfaceContainer, shape = RoundedCornerShape(WhatsYapRadius.XLarge), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    key(activeItem.id) { MediaPreview(activeItem.file, activeItem.spec, onPlayed = {}) }
+                    key(activeItem.id, activeItem.spec) { MediaPreview(activeItem.file, activeItem.spec) }
                 }
             }
 
@@ -298,6 +313,12 @@ internal fun AttachmentPreviewSheet(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                if (activeItem.spec.kind == MediaKind.Photo) FilledTonalIconButton({ editing = activeItem }, shapes = IconButtonDefaults.shapes(), enabled = !sending) {
+                    Icon(Icons.Rounded.Edit, stringResource(R.string.edit_photo))
+                }
+                if (activeItem.spec.kind == MediaKind.Video && activeItem.spec.seconds <= GIF_SECONDS) FilterChip(activeItem.spec.extra.gif, {
+                    onEdit(activeItem.id) { it.copy(spec = it.spec.copy(extra = it.spec.extra.copy(gif = !it.spec.extra.gif))) }
+                }, { Text(stringResource(R.string.note_gif)) }, enabled = !sending)
                 activeItem.photoQuality?.let { quality ->
                     Surface(color = scheme.surfaceContainerHighest, shape = RoundedCornerShape(WhatsYapRadius.Small)) {
                         Text(quality.label(), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant,
@@ -305,7 +326,7 @@ internal fun AttachmentPreviewSheet(
                     }
                 }
                 if (items.size > 1) {
-                    IconButton(onClick = { onRemove(activeItem.id) }, enabled = !sending) {
+                    IconButton(onClick = { onRemove(activeItem.id) }, shapes = IconButtonDefaults.shapes(), enabled = !sending) {
                         Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.media_remove_item), tint = scheme.error)
                     }
                 }
@@ -354,15 +375,15 @@ internal fun AttachmentPreviewSheet(
             }
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onDismiss, enabled = !sending) { Text(stringResource(android.R.string.cancel)) }
+                TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes(), enabled = !sending) { Text(stringResource(android.R.string.cancel)) }
                 Spacer(Modifier.weight(1f))
                 Button(
                     onClick = { onSend(items.associate { it.id to captionStates[it.id]?.text?.toString().orEmpty() }) },
                     enabled = !sending,
-                    shape = RoundedCornerShape(WhatsYapRadius.Large),
+                    shapes = ButtonDefaults.shapes(RoundedCornerShape(WhatsYapRadius.Large)),
                 ) {
                     if (sending) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = scheme.onPrimary)
+                        LoadingIndicator(Modifier.size(24.dp), scheme.onPrimary)
                         Spacer(Modifier.width(8.dp))
                     }
                     Text(
@@ -375,6 +396,40 @@ internal fun AttachmentPreviewSheet(
             }
         }
     }
+}
+
+/** The edited photo replaces the staged file. The original in the gallery is never touched. */
+@Composable
+internal fun EditStaged(item: StagedAttachment, close: () -> Unit, save: ((StagedAttachment) -> StagedAttachment) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var failed by remember { mutableStateOf(false) }
+    val source by produceState<android.graphics.Bitmap?>(null, item.file) {
+        try { value = withContext(Dispatchers.IO) { decodePhoto(item.file, PhotoQuality.Hd.maxSide) } }
+        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+        catch (_: Exception) { failed = true }
+    }
+    if (failed) AlertDialog(close, { TextButton(close, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.common_ok)) } }, text = { Text(stringResource(R.string.media_prepare_error)) })
+    else source?.let { photo ->
+        PhotoEditor(photo, square = false, close) { edited ->
+            scope.launch {
+                try {
+                    val spec = item.file.replacePhoto(edited, item)
+                    save { it.copy(spec = spec.copy(extra = it.spec.extra)) }
+                    close()
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { failed = true }
+            }
+        }
+    }
+}
+
+private suspend fun java.io.File.replacePhoto(photo: android.graphics.Bitmap, item: StagedAttachment): MediaSpec = withContext(Dispatchers.IO) {
+    val next = java.io.File("$path.new")
+    try {
+        next.outputStream().use { check(photo.compress(android.graphics.Bitmap.CompressFormat.JPEG, (item.photoQuality ?: PhotoQuality.Hd).jpegQuality, it)) }
+        check(next.renameTo(this@replacePhoto))
+        item.spec.copy(size = length(), width = photo.width, height = photo.height, preview = photo.thumbnail())
+    } finally { next.delete() }
 }
 
 @Composable

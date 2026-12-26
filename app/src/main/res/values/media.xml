@@ -10,7 +10,6 @@
     <string name="media_queue_error">Could not queue this attachment. Check storage and account access.</string>
     <string name="media_fetch_error">File unavailable. Check your connection and free space.</string>
     <string name="media_preview_error">Cannot preview this format on this device.</string>
-    <string name="media_stop">Stop</string>
     <string name="media_play">Play</string>
     <string name="media_pause">Pause</string>
     <string name="media_toggle">Play / Pause</string>

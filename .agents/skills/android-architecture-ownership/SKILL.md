@@ -116,7 +116,7 @@ Avoid:
 - public setters/mutable collections;
 - `lateinit` outside narrow lifecycle/test cases;
 - `object`/companion mutable state for sessions or data;
-- service locator access from arbitrary code (in Destination, framework-created components such as ViewModel factories, workers, receivers, and services resolve the composition root once via `AppServices.destinationApplicationOrNull`; that is the sanctioned entry, not a violation. Do not replace it with a DI framework or call it from composables, repositories, or domain code);
+- service locator access from arbitrary code (in WhatsYap, framework-created components such as receivers, services, and `InboxModel` reach the process owner through `linkedAccounts(app)` or `WebApp`; that is the sanctioned entry, not a violation. Do not replace it with a DI framework or call it from composables or stores);
 - generic `Utils`, `Manager`, `Helper`, or `Base*` classes with unrelated responsibilities;
 - hidden blocking/side effects in properties, equality, constructors, mappers, and logging;
 - nullable booleans or multiple booleans representing exclusive states;

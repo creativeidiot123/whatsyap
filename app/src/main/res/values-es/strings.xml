@@ -6,6 +6,8 @@
     <string name="call_choose_app">Elige la app de WhatsApp</string>
     <string name="call_whatsapp_missing">Instala el WhatsApp oficial para hacer llamadas.</string>
     <string name="call_open_error">No se pudo abrir WhatsApp para esta llamada.</string>
+    <string name="call_needs_access">Permite el acceso a contactos y teléfono para llamar desde WhatsYap.</string>
+    <string name="call_not_started">No se pudo iniciar la llamada. Toca Llamar en WhatsApp o guarda el contacto.</string>
     <plurals name="updates_new">
         <item quantity="one">%1$d actualización nueva</item>
         <item quantity="other">%1$d actualizaciones nuevas</item>

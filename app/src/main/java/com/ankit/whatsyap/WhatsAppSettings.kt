@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.ankit.whatsyap
 
+import androidx.compose.animation.AnimatedVisibility
 import android.app.Application
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -85,17 +88,19 @@ internal fun WhatsAppSettings(state: AccountState, settings: AccountSettings, ba
     }
     @Composable fun row(key: String) {
         val current = privacy?.get(key)
-        if (key in privacyOptions && current == null) return
+        // While the values are on their way each row already stands in its place, without its second line filled in.
+        val waiting = loading && current == null && key in privacyOptions
+        if (key in privacyOptions && current == null && !waiting) return
         val hint = when (key) {
             "name" -> identity?.name?.takeIf { it.isNotBlank() }
             else -> current?.let { stringResource(labels.getValue(it)) }
         }
         ListItem(
             content = { Text(stringResource(titles.getValue(key))) },
-            supportingContent = hint?.let { { Text(it) } },
+            supportingContent = (hint ?: " ".takeIf { waiting || loading && (key == "name" || key == "timer") })?.let { { Text(it) } },
             trailingContent = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null) },
             colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(enabled = !busy && identity != null) {
+            modifier = Modifier.clip(RoundedCornerShape(16.dp)).clickable(enabled = !busy && !waiting && identity != null) {
                 settings.dismiss(id)
                 if (key == "photo") pickingPhoto = true else editing = key
             },
@@ -104,13 +109,16 @@ internal fun WhatsAppSettings(state: AccountState, settings: AccountSettings, ba
 
     Column(Modifier.fillMaxSize()) {
         SettingsHeader(R.string.wa_settings, back)
-        if (busy || loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (result != null && !busy) {
-            TextButton({ settings.dismiss(id) }, Modifier.fillMaxWidth()) {
-                Text(stringResource(if (result == SaveResult.Saved) R.string.wa_saved else R.string.wa_unknown))
+        if (busy || loading) LinearWavyProgressIndicator(Modifier.fillMaxWidth().noRoom())
+        val done = result.takeUnless { busy }
+        var shown by remember { mutableStateOf(done) } // Stays while the line closes.
+        if (done != null) SideEffect { shown = done }
+        AnimatedVisibility(done != null, enter = unfold(), exit = fold()) {
+            TextButton({ settings.dismiss(id) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(if ((done ?: shown) == SaveResult.Saved) R.string.wa_saved else R.string.wa_unknown))
             }
         }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+        Column(Modifier.verticalScroll(rememberScrollState()).readable().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             ProfileCard(state, identity ?: profile?.identity, profile)
             if (state.online) {
@@ -120,7 +128,7 @@ internal fun WhatsAppSettings(state: AccountState, settings: AccountSettings, ba
                 row("about")
                 section(R.string.wa_privacy)
                 if (!loading && (privacy.isNullOrEmpty() || identity == null)) {
-                    TextButton({ retry++ }) { Text(stringResource(R.string.wa_retry)) }
+                    TextButton({ retry++ }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.wa_retry)) }
                 }
                 row("last")
                 row("online")
@@ -188,7 +196,7 @@ internal fun WhatsAppSettings(state: AccountState, settings: AccountSettings, ba
                     }
                 }
             }, confirmButton = {
-                TextButton({ save(key, choice.trim(), byteArrayOf()) }, enabled = valid && choice.trim() != current) {
+                TextButton({ save(key, choice.trim(), byteArrayOf()) }, shapes = ButtonDefaults.shapes(), enabled = valid && choice.trim() != current) {
                     Text(stringResource(R.string.account_save))
                 }
             }, dismissButton = { CancelButton(close) })
@@ -198,7 +206,7 @@ internal fun WhatsAppSettings(state: AccountState, settings: AccountSettings, ba
 
 @Composable
 private fun CancelButton(close: () -> Unit) {
-    TextButton(close) { Text(stringResource(android.R.string.cancel)) }
+    TextButton(close, shapes = ButtonDefaults.shapes()) { Text(stringResource(android.R.string.cancel)) }
 }
 
 @Composable
@@ -222,12 +230,13 @@ private fun ProfilePhoto(account: String, close: () -> Unit, save: (String, Stri
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(account)
             if (remove) Text(stringResource(R.string.wa_remove)) else {
-                if (loading) CircularProgressIndicator()
+                if (loading) LoadingIndicator()
                 if (failed) Text(stringResource(R.string.wa_bad_photo))
                 draft?.let { Image(it.preview.asImageBitmap(), stringResource(R.string.wa_photo), Modifier.size(192.dp).clip(CircleShape)) }
                 FilledTonalButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(), enabled = !loading) { Text(stringResource(R.string.wa_choose)) }
-                TextButton({ remove = true }, enabled = !loading) {
+                TextButton({ remove = true }, shapes = ButtonDefaults.shapes(), enabled = !loading) {
                     Text(stringResource(R.string.link_remove), color = MaterialTheme.colorScheme.error)
                 }
             }
@@ -235,7 +244,7 @@ private fun ProfilePhoto(account: String, close: () -> Unit, save: (String, Stri
     }, confirmButton = {
         TextButton({
             if (remove) save("remove_photo", "", byteArrayOf()) else draft?.let { save("photo", "", it.bytes) }
-        }, enabled = !loading && (remove || draft != null)) {
+        }, shapes = ButtonDefaults.shapes(), enabled = !loading && (remove || draft != null)) {
             Text(stringResource(if (remove) R.string.link_remove else R.string.account_save))
         }
     }, dismissButton = { CancelButton(close) })
@@ -267,17 +276,17 @@ private fun BlockedContacts(state: AccountState, settings: AccountSettings, acco
             Text(account)
             val jid = target
             when {
-                loading -> CircularProgressIndicator()
-                blocked == null -> TextButton({ retry++ }) { Text(stringResource(R.string.link_retry)) }
+                loading -> LoadingIndicator()
+                blocked == null -> TextButton({ retry++ }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.link_retry)) }
                 jid != null -> Text(state.contacts.displaySender(jid), style = MaterialTheme.typography.titleLarge)
                 else -> {
-                    TextButton({ adding = !adding }) {
+                    TextButton({ adding = !adding }, shapes = ButtonDefaults.shapes()) {
                         Text(stringResource(if (adding) R.string.wa_blocked else R.string.wa_block))
                     }
                     if (people.isEmpty()) Text(stringResource(if (adding) R.string.contacts_empty else R.string.wa_empty))
                     LazyColumn(Modifier.heightIn(max = 320.dp)) {
                         items(people) { person ->
-                            TextButton({ target = person }, Modifier.fillMaxWidth()) {
+                            TextButton({ target = person }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                                 Text(state.contacts.displaySender(person))
                             }
                         }
@@ -287,7 +296,7 @@ private fun BlockedContacts(state: AccountState, settings: AccountSettings, acco
         }
     }, confirmButton = {
         target?.let { person ->
-            TextButton({ save(if (adding) "block" else "unblock", person, byteArrayOf()) }) {
+            TextButton({ save(if (adding) "block" else "unblock", person, byteArrayOf()) }, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(action))
             }
         }

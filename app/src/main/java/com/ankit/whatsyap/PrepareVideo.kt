@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.ankit.whatsyap
 
 import android.content.Context
@@ -18,7 +20,6 @@ import kotlinx.coroutines.sync.withLock
 private val encoder = Mutex()
 
 // Keep compatible MP4 files untouched. As in V1, convert other videos to H.264/AAC.
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal suspend fun prepareVideo(context: Context, source: File, mime: String) {
     val extractor = MediaExtractor()
     val effects = mutableListOf<Effect>()
@@ -55,13 +56,21 @@ internal suspend fun prepareVideo(context: Context, source: File, mime: String) 
         require(extractor.trackCount > 0)
     } finally { extractor.release() }
     if (!convert && effects.isEmpty()) return
+    export(context, source, EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source))).setEffects(Effects(emptyList(), effects)).build(), encode = true)
+}
+
+/** A GIF has no sound track at all. The picture is copied, not encoded again. */
+internal suspend fun muteVideo(context: Context, source: File) =
+    export(context, source, EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source))).setRemoveAudio(true).build())
+
+private suspend fun export(context: Context, source: File, item: EditedMediaItem, encode: Boolean = false) {
     encoder.withLock {
         val dest = File(source.path + ".mp4")
         try {
             withContext(Dispatchers.Main.immediate) {
                 val finished = CompletableDeferred<Unit>()
                 val transformer = Transformer.Builder(context)
-                    .setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC)
+                    .apply { if (encode) setVideoMimeType(MimeTypes.VIDEO_H264).setAudioMimeType(MimeTypes.AUDIO_AAC) }
                     .addListener(object : Transformer.Listener {
                         override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                             finished.complete(Unit)
@@ -70,8 +79,6 @@ internal suspend fun prepareVideo(context: Context, source: File, mime: String) 
                             finished.completeExceptionally(exportException)
                         }
                     }).build()
-                val item = EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(source)))
-                    .setEffects(Effects(emptyList(), effects)).build()
                 val composition = Composition.Builder(listOf(EditedMediaItemSequence.Builder(item).build()))
                     .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL).build()
                 try {

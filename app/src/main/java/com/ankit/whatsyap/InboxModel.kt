@@ -20,12 +20,14 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     internal val linked = linkedAccounts(app)
     internal fun peerProfiles(accounts: List<AccountState>) = accounts.associate { state ->
         val id = state.account.id
-        id to linked.onlineSession(id)?.peerProfiles
+        id to linked.session(id)?.peerProfiles
     }
 
     internal val saves = MediaSaves(app, viewModelScope, linked::find)
-    internal val accountSettings = AccountSettings(viewModelScope, session = linked::onlineSession)
+    internal val accountSettings = AccountSettings(viewModelScope, session = linked::onlineSession,
+        onPreviews = { id, on -> prefsStore.setPreviews(id, on) })
     private val prefsStore = AppPreferencesStore(app)
+    internal fun previews(id: String) = prefsStore.previews(id)
     val prefs = prefsStore.state
     fun setTheme(value: AppThemePreference) = prefsStore.setTheme(value)
     fun setHaptics(enabled: Boolean) = prefsStore.setHaptics(enabled)
@@ -33,12 +35,20 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
         prefsStore.setAlertText(show)
         if (!show) MessageAlerts.forget(getApplication())
     }
+    fun setQuietClosedChats(on: Boolean) = prefsStore.setQuietClosedChats(on)
     fun setShowUnreadFilter(show: Boolean) = prefsStore.setShowUnreadFilter(show)
     val accounts = linked.accounts
         .onEach(accountSettings::retainAccounts)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private fun writer(id: String): AccountWriter? = linked.find(id)
+    internal val extras = ChatExtras(app, viewModelScope, ::writer, ::report)
+
+    internal val statusPosts = StatusPosts(app, viewModelScope, ::writer, ::report)
+    internal val channels = Channels(app, viewModelScope, ::writer, ::report)
+    internal val communities = CommunityRefresh(viewModelScope, ::writer, SavedGroups(app.cacheDir))
+        .also { accounts.onEach(it::restore).launchIn(viewModelScope) }
+    internal val typing = TypingBoard(viewModelScope, accounts, ::writer).also { it.start() }
 
     // Every account's work runs in its own coroutine, so one failure only reports that account.
     private fun <T : AccountWriter> run(session: T, failure: Int, action: suspend T.() -> Unit) =
@@ -73,6 +83,8 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    internal val firstPage = FirstPage(::history)
+
     internal fun sharedMedia(key: ThreadKey): Flow<List<Message>> =
         writer(key.accountId)?.takeIf { it.account.live }?.store?.sharedMedia(key.chatId)
             ?.catch { emit(emptyList()) } ?: flowOf(emptyList())
@@ -82,23 +94,27 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
         return session.store.pinnedMessages(key.chatId).catch { emit(emptyList()) }
     }
 
-    fun markRead(key: ThreadKey, visibleIds: List<String>) {
+    fun markRead(key: ThreadKey) {
         val session = writer(key.accountId) ?: return
         if (!session.account.live) {
             write(key.accountId) { markRead(key.chatId) }
             return
         }
         run(session, R.string.error_read_status) {
-            store.readVisible(key.chatId, visibleIds)
-            if (VisibleConversation.key == key || store.find(key.chatId)?.unread == 0) {
-                getApplication<Application>().getSystemService(android.app.NotificationManager::class.java)?.cancel(key.alertToken(), ALERT_ID)
-            }
+            store.readAll(key.chatId)
+            cancelAlert(key)
         }
     }
 
-    internal fun activity(key: ThreadKey): Flow<PeerPresence> {
-        val signals = linked.find(key.accountId)?.signals ?: return emptyFlow()
-        return signals.activity.filter { it.chat == key.chatId }
+    /** When the other side of a chat comes online or leaves, or how many of a group are online. */
+    internal fun presence(key: ThreadKey): Flow<PeerPresence> {
+        val session = linked.find(key.accountId) ?: return emptyFlow()
+        return (session.signals?.activity ?: return emptyFlow())
+            .filter { it.activity == PeerActivity.Online || it.activity == PeerActivity.Offline }
+            .filter { event ->
+                val state = accounts.value.firstOrNull { it.account.id == key.accountId }
+                state != null && session.chatOf(state, event.chat) == key.chatId
+            }
     }
 
     /** How many of the newest messages must be loaded to include this one, or null when it is gone. */
@@ -144,7 +160,12 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal suspend fun subscribe(key: ThreadKey) {
-        linked.find(key.accountId)?.signals?.signal(key.chatId, ChatAction.Subscribe)
+        linked.find(key.accountId)?.signals?.follow(key.chatId)
+    }
+
+    internal fun leaveChat(key: ThreadKey) {
+        val app = getApplication<Application>()
+        linked.leaveChat(key) { AppPreferencesStore.quietClosedChats(app) }
     }
 
     fun chatActivity(key: ThreadKey, action: ChatAction) {
@@ -268,14 +289,36 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
         local = { chatId -> pin(chatId, pinned) },
     )
 
-    fun archiveAll(keys: List<ThreadKey>, archived: Boolean) {
+    fun archiveAll(keys: List<ThreadKey>, archived: Boolean) = archive(keys, archived, undoable = true)
+
+    /** Puts back only the chats that the last action moved. */
+    fun undoArchive() {
+        val last = extras.undo.value ?: return
+        extras.forgetUndo()
+        archive((last.keys - last.pinned).toList(), !last.archived, undoable = false)
         val now = SystemClock.now()
+        // Pinning takes a chat out of the archive too, for WhatsApp in the same step.
         runChatBatch(
-            keys = keys,
+            keys = last.pinned.toList(),
+            failure = R.string.error_archive,
+            remote = { chatId -> signals?.signal(chatId, ChatAction.Pin) == true },
+            local = { chatId -> setArchivedLocal(chatId, false, now); pin(chatId, true) },
+        )
+    }
+
+    private fun archive(keys: List<ThreadKey>, archived: Boolean, undoable: Boolean) {
+        val now = SystemClock.now()
+        val known = accounts.value.flatMap { state -> state.summaries.map { ThreadKey(state.account.id, it.chat.id) to it.chat } }.toMap()
+        extras.forgetUndo()
+        runChatBatch(
+            keys = keys.filter { known[it]?.archived != archived },
             failure = R.string.error_archive,
             remote = { chatId -> signals?.signal(chatId, if (archived) ChatAction.Archive else ChatAction.Unarchive) == true },
             local = { chatId -> setArchivedLocal(chatId, archived, now) },
-            afterEach = { key -> if (archived) cancelAlert(key) },
+            afterEach = { key ->
+                if (archived) cancelAlert(key)
+                if (undoable) extras.moved(key, archived, known[key]?.pinned == true)
+            },
         )
     }
 
@@ -482,6 +525,9 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
         if (destinations.isEmpty() || items.isEmpty()) return onResult(false)
         viewModelScope.launch {
             try {
+                // The picker keeps to this already. Nothing goes out when it is broken anyway.
+                val groups = destinations.count { writer(it.accountId)?.store?.find(it.chatId)?.groupChat == true }
+                check(forwardLimit(items).allows(destinations.size, groups))
                 val app = getApplication<Application>()
                 val files = if (session.account.live) MediaFiles(app, session.account.id) else null
                 for (dest in destinations) {
@@ -492,33 +538,18 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
                     } else null
                     for (message in items) {
                         val media = message.media
+                        val note = message.note
                         // Your own words aren't "forwarded" when you send them on.
                         val hops = if (message.mine && message.forwarded == 0) 0 else message.forwarded + 1
                         if (media != null && files != null && destFiles != null) {
-                            val src = files.obtain(session, message.chatId, message.id)
-                            MediaCache.hold(src)
-                            var staged: java.io.File? = null
-                            try {
-                                val tmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    java.io.File.createTempFile("fwd-", ".part", app.cacheDir).also { copy ->
-                                        src.inputStream().use { input ->
-                                            copy.outputStream().use { output -> copyLimited(input, output) }
-                                        }
-                                    }
-                                }
-                                staged = tmp
-                                val forwardedSpec = media.copy(ticket = null, size = tmp.length())
-                                destSession.writeOutgoing(dest.chatId) { 
-                                    destFiles.queue(this, dest.chatId, tmp, forwardedSpec, forwarded = hops)
-                                }
-                                staged = null
-                            } finally {
-                                staged?.delete()
-                                MediaCache.release(src)
-                            }
+                            val (copy, spec) = files.copyOf(session, message)
+                            try { destSession.writeOutgoing(dest.chatId) { destFiles.queue(this, dest.chatId, copy, spec, forwarded = hops) } }
+                            finally { copy.delete() }
+                        } else if (note.isNotEmpty() && media == null) {
+                            destSession.sendNote(dest, note, forwarded = hops)
                         } else {
                             val body = message.copyableText()
-                            if (body.isNotEmpty()) destSession.send(dest, body, reply = null, forwarded = hops)
+                            if (body.isNotEmpty()) destSession.send(dest, body, reply = null, forwarded = hops, link = message.link)
                         }
                     }
                 }
@@ -557,11 +588,11 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
         saveDraft(key.chatId, text, reply)
     }
 
-    fun send(key: ThreadKey, text: String, reply: String?, onResult: (Boolean) -> Unit) {
+    fun send(key: ThreadKey, text: String, reply: String?, link: String = "", onResult: (Boolean) -> Unit) {
         val session = writer(key.accountId) ?: return onResult(false)
         viewModelScope.launch {
             try {
-                session.send(key, text, reply)
+                session.send(key, text, reply, link = link)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

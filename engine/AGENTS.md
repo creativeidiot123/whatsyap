@@ -32,7 +32,6 @@ Load the matching skill before Normal or Risky work, and another when crossing a
 
 | Decision | Skill |
 | --- | --- |
-| New project, crate or workspace, lint baseline, default crates | rust-scaffold |
 | Writing or reviewing everyday code, idioms, naming, smells | rust-idioms |
 | Size limits, anti-bloat, AI failure patterns, trimming a diff | rust-lean |
 | ARCHITECTURE.md: create, update after structural change, check drift | rust-architecture |
@@ -51,10 +50,6 @@ Load the matching skill before Normal or Risky work, and another when crossing a
 | Authentication, secrets, trust boundaries, privacy | rust-security |
 | Unsafe code, layout, raw memory, soundness | rust-unsafe |
 | C ABI, JNI, Kotlin, host callbacks, native handles | rust-ffi |
-| CLI arguments, configuration, stdio, subprocesses | rust-cli |
-| GUI or TUI state, responsiveness, lifecycle | rust-ui |
-| Embedded, no_std, interrupts, memory budgets | rust-embedded |
-| Browser WebAssembly, JS interop, workers | rust-wasm |
 | Cargo features, workspaces, dependencies, builds, releases | rust-cargo |
 | Declarative and procedural macros, derives | rust-macros |
 | Latency, allocations, throughput, binary size | rust-performance |

@@ -22,25 +22,32 @@ enum class ChatAction {
     StarMine, StarIncoming, UnstarMine, UnstarIncoming,
     PinMessage, UnpinMessage, ReactMessage,
     // 28 is taken by leaving a group, which has its own guarded path.
-    LeaveGroup, SetTimer,
+    LeaveGroup, SetTimer, Unsubscribe,
 }
 
 // "at" is when the contact was last online, 0 when they don't share it.
-data class PeerPresence(val chat: String, val activity: PeerActivity, val at: Long = 0)
+// "sender" is only known in groups, and so is "count", the number of members who are online.
+data class PeerPresence(val chat: String, val activity: PeerActivity, val at: Long = 0, val sender: String = "", val count: Int = 0)
 enum class PeerActivity { Offline, Online, Typing, Recording, Idle }
 
 interface ChatSignals {
     fun readOnly(chatId: String): Boolean = false
+    /** WhatsApp confirmed that we joined, so an earlier exit from this group no longer counts. */
+    suspend fun joined(chatId: String) {}
     suspend fun fetch(message: Message, ticket: ByteArray, path: String, progress: (Long) -> Unit): Boolean = false
     val activity: Flow<PeerPresence> get() = emptyFlow()
+    /** Whether WhatsApp knows that we are here. It says nothing about others before that. */
+    val announced: Flow<Boolean> get() = flowOf(true)
     suspend fun signal(chat: String, action: ChatAction, sender: String = "", ids: String = ""): Boolean
     suspend fun edit(chat: String, id: String, text: String): Boolean = false
+    /** A request that needs an answer. Null means it failed, or that nobody knows. */
+    suspend fun ask(request: org.json.JSONObject): Any? = null
 }
 
 open class AccountWriter(
     val account: Account,
     val store: ChatStore,
-    protected val clock: Clock,
+    internal val clock: Clock,
     val signals: ChatSignals? = null,
     internal val downloadScope: kotlinx.coroutines.CoroutineScope? = null,
     private val alias: suspend (String) -> String? = { null },
@@ -73,17 +80,28 @@ open class AccountWriter(
         return ThreadKey(account.id, writes.withLock { store.openDirect(Chat(jid, fallback), other) })
     }
 
-    suspend fun send(key: ThreadKey, text: String, reply: String?, forwarded: Int = 0) {
+    suspend fun send(key: ThreadKey, text: String, reply: String?, forwarded: Int = 0, link: String = "") {
         require(key.accountId == account.id)
         require(text.isNotBlank())
         val body = text.trim()
         if (account.live) require(body.encodeToByteArray().size <= 65536)
         writeOutgoing(key.chatId) {
             enqueueMessage(Message(key.chatId, UUID.randomUUID().toString(), clock.now(),
-                body, "You", Delivery.Pending, forwarded = forwarded), reply, account.live)
+                body, "You", Delivery.Pending, forwarded = forwarded, link = link), reply, account.live)
+        }
+    }
+
+    /** A place, contacts or a poll, in the format [noteWords] reads. */
+    suspend fun sendNote(key: ThreadKey, note: String, reply: String? = null, forwarded: Int = 0) {
+        require(key.accountId == account.id && note.substringBefore('\n') in SENDABLE_NOTES)
+        writeOutgoing(key.chatId) {
+            enqueueMessage(Message(key.chatId, UUID.randomUUID().toString(), clock.now(), noteBody(note),
+                "You", Delivery.Pending, note = note, forwarded = forwarded), reply, account.live)
         }
     }
 }
+
+internal val SENDABLE_NOTES = setOf("location", "contact", POLL_MANY, POLL_ONE)
 
 internal val Account.live get() = id.startsWith("web-")
 

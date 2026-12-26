@@ -9,11 +9,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -24,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,7 +62,20 @@ internal enum class WhatsAppApp(
     }
 }
 
+/** Contacts holds WhatsApp's call entry for a person. WhatsApp's call screen only opens for apps with the phone permission. */
+internal val CALL_PERMISSIONS = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
+
+internal fun canCallDirectly(context: Context): Boolean =
+    CALL_PERMISSIONS.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
 internal enum class CallLaunchResult { DirectCall, ChatFallback, AppFallback, Failed }
+
+/** What to tell someone whose tap opened WhatsApp without starting the call. */
+internal fun callNotice(result: CallLaunchResult, hasNumber: Boolean, hasAccess: Boolean): Int? = when (result) {
+    CallLaunchResult.DirectCall, CallLaunchResult.Failed -> null
+    CallLaunchResult.ChatFallback, CallLaunchResult.AppFallback ->
+        if (hasNumber && !hasAccess) R.string.call_needs_access else R.string.call_not_started
+}
 
 internal class CallActions(
     val voice: () -> Unit,
@@ -152,10 +170,8 @@ internal fun findCallDataId(
                 if (rowDigits == digits) return cursor.getLong(idCol)
             }
         }
-    } catch (_: SecurityException) {
-        return null
-    } catch (_: Exception) {
-        return null
+    } catch (failure: Exception) {
+        Log.w("WhatsYap", "Call entry lookup failed: ${failure.javaClass.simpleName}")
     }
     return null
 }
@@ -195,7 +211,8 @@ internal fun launchWhatsAppCall(
         val started = try {
             context.startActivity(directCallIntent(directDataId, app, kind, newTask))
             true
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            Log.w("WhatsYap", "Direct call refused: ${failure.javaClass.simpleName}")
             false
         }
         if (started) return CallLaunchResult.DirectCall
@@ -234,14 +251,18 @@ internal fun rememberWhatsAppCaller(
     val currentContacts by rememberUpdatedState(contacts)
     val currentWriter by rememberUpdatedState(writer)
     var busy by remember { mutableStateOf<Job?>(null) }
-    var contactsDeclined by rememberSaveable { mutableStateOf(false) }
     var pendingKind by rememberSaveable { mutableStateOf<CallKind?>(null) }
     var chooser by remember { mutableStateOf<PendingAppChoice?>(null) }
     var error by remember { mutableStateOf<Int?>(null) }
+    // WhatsApp takes a moment to cover the screen. A second tap in that time would start a second call.
+    var leaving by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { leaving = false }
 
     fun finishLaunch(app: WhatsAppApp, kind: CallKind, digits: String?, dataId: Long?) {
-        if (launchWhatsAppCall(context, app, kind, digits, dataId) == CallLaunchResult.Failed) {
-            error = R.string.call_open_error
+        val result = launchWhatsAppCall(context, app, kind, digits, dataId)
+        if (result == CallLaunchResult.Failed) error = R.string.call_open_error else leaving = true
+        callNotice(result, digits != null, canCallDirectly(context))?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -280,23 +301,21 @@ internal fun rememberWhatsAppCaller(
         }
     }
 
-    val contactsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    val callAccess = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         val kind = pendingKind ?: return@rememberLauncherForActivityResult
         pendingKind = null
-        if (!granted) contactsDeclined = true
-        dispatch(kind, allowDirect = granted)
+        dispatch(kind, allowDirect = canCallDirectly(context))
     }
 
     fun start(kind: CallKind) {
-        if (busy != null || pendingKind != null) return
+        if (busy != null || pendingKind != null || leaving) return
         val installed = installedWhatsAppApps(context)
         if (installed.isEmpty()) {
             error = R.string.call_whatsapp_missing
             return
         }
-        val granted = context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
-        if (granted || contactsDeclined) {
-            dispatch(kind, allowDirect = granted)
+        if (canCallDirectly(context)) {
+            dispatch(kind, allowDirect = true)
             return
         }
         busy = scope.launch {
@@ -306,7 +325,7 @@ internal fun rememberWhatsAppCaller(
                 }
                 if (digits != null) {
                     pendingKind = kind
-                    contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+                    callAccess.launch(CALL_PERMISSIONS)
                 } else {
                     val options = installed.map { it to null }
                     val target = selectCallTarget(options)
@@ -339,6 +358,7 @@ internal fun rememberWhatsAppCaller(
                                 chooser = null
                                 finishLaunch(app, pending.kind, pending.digits, dataId)
                             },
+                            shapes = ButtonDefaults.shapes(),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(app.displayName)
@@ -347,7 +367,7 @@ internal fun rememberWhatsAppCaller(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { chooser = null }) {
+                TextButton(onClick = { chooser = null }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(android.R.string.cancel))
                 }
             },
@@ -359,14 +379,14 @@ internal fun rememberWhatsAppCaller(
             onDismissRequest = { error = null },
             text = { Text(stringResource(reason)) },
             confirmButton = {
-                TextButton(onClick = { error = null }) {
+                TextButton(onClick = { error = null }, shapes = ButtonDefaults.shapes()) {
                     Text(stringResource(R.string.common_ok))
                 }
             },
         )
     }
 
-    return remember {
+    return remember(chatId) {
         CallActions(
             voice = { start(CallKind.Voice) },
             video = { start(CallKind.Video) },

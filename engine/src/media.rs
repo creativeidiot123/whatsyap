@@ -31,7 +31,8 @@ pub(crate) struct Attachment<'a> {
     pub preview: &'a [u8],
 }
 
-pub(crate) fn attachment(m: &Message) -> Option<Attachment<'_>> {
+/// `plain` also accepts a file without a key, which is how channels publish theirs.
+pub(crate) fn attachment(m: &Message, plain: bool) -> Option<Attachment<'_>> {
     let (kind, source, mime, name, caption, seconds): (u8, &dyn Downloadable, _, _, _, _) =
         if let Some(v) = m.image_message.as_option() {
             (
@@ -100,12 +101,20 @@ pub(crate) fn attachment(m: &Message) -> Option<Attachment<'_>> {
             }
             .and_then(direct_path)
         })?;
-    let mut ticket = vec![kind];
+    let open = plain && source.media_key().is_none();
+    let sealed = |bytes| {
+        if open {
+            Some([0; 32].as_slice())
+        } else {
+            bytes
+        }
+    };
+    let mut ticket = vec![if open { kind | extra::PLAIN } else { kind }];
     ticket.extend(length.to_be_bytes());
     for bytes in [
-        source.media_key()?,
+        sealed(source.media_key())?,
         source.file_sha256()?,
-        source.file_enc_sha256()?,
+        sealed(source.file_enc_sha256())?,
     ] {
         if bytes.len() != 32 {
             return None;
@@ -180,6 +189,14 @@ fn params(t: &[u8]) -> Option<(DownloadParams, u64)> {
     if !(1..=MAX).contains(&size) || direct_path(path) != Some(path) {
         return None;
     }
+    let kind = *t.first()?;
+    if kind & extra::PLAIN != 0 {
+        let kind = category(kind & !extra::PLAIN)?;
+        return Some((
+            DownloadParams::plaintext(path, t.get(41..73)?, size, kind).ok()?,
+            size,
+        ));
+    }
     Some((
         DownloadParams::encrypted(
             path,
@@ -187,7 +204,7 @@ fn params(t: &[u8]) -> Option<(DownloadParams, u64)> {
             t.get(41..73)?,
             t.get(73..105)?,
             size,
-            category(*t.first()?)?,
+            category(kind)?,
         )
         .ok()?,
         size,
@@ -387,8 +404,12 @@ impl Idle {
     }
 }
 
+#[path = "media_extra.rs"]
+mod extra;
 #[path = "media_fetch.rs"]
 mod fetch;
+
+pub(crate) use extra::describe as traits;
 
 // SAFETY: matches WebNative.sendMedia. The local callback stays on the calling thread.
 // Uploading is safe to retry. Claim the durable message only when dispatch is imminent.
@@ -414,6 +435,7 @@ pub extern "system" fn Java_com_ankit_whatsyap_WebNative_sendMedia(
     body: JString,
     timer: i32,
     forwarded: i32,
+    more: JString,
     claim: JObject,
 ) -> i32 {
     crate::jni_api::guard(index, Some(handle), -1, || {
@@ -428,7 +450,8 @@ pub extern "system" fn Java_com_ankit_whatsyap_WebNative_sendMedia(
             Some(mime),
             Some(name),
             Some(caption),
-        ] = [chat, id, path, mime, name, caption].map(|s| string(&mut env, &s))
+            Some(more),
+        ] = [chat, id, path, mime, name, caption, more].map(|s| string(&mut env, &s))
         else {
             return 0;
         };
@@ -439,7 +462,12 @@ pub extern "system" fn Java_com_ankit_whatsyap_WebNative_sendMedia(
         ) else {
             return 0;
         };
-        if !(to.is_pn() || to.is_lid() || to.is_group())
+        let Some(options) = extra::Options::parse(&more) else {
+            return 0;
+        };
+        let status = to.is_status_broadcast() && matches!(kind, 1 | 2);
+        let ty = if options.gif { MediaType::Gif } else { ty };
+        if !(to.is_pn() || to.is_lid() || to.is_group() || status)
             || to.to_string() != chat
             || mime.len() > 128
             || name.len() > 512
@@ -488,6 +516,17 @@ pub extern "system" fn Java_com_ankit_whatsyap_WebNative_sendMedia(
         let Some(mut content) = request.message(response) else {
             return 0;
         };
+        options.apply(&mut content, &to);
+        if let Some(sound) = options.sound.as_ref().filter(|_| kind == 6) {
+            let sent = Arc::new(AtomicU64::new(0));
+            let work = extra::attach_sound(client.clone(), &mut content, sound, sent.clone());
+            if !matches!(
+                rt.block_on(transfer(&mut env, &claim, &sent, work)),
+                Some(Some(()))
+            ) {
+                return 0;
+            }
+        }
         if context.is_some_and(|ctx| !content.set_context_info(ctx)) {
             return 0;
         }
@@ -501,7 +540,13 @@ pub extern "system" fn Java_com_ankit_whatsyap_WebNative_sendMedia(
         ) {
             return 0;
         }
-        rt.block_on(async { dispatch(&client, &to, &id, content, extras.options(mid)).await })
+        rt.block_on(async {
+            if status {
+                return extra::post_status(&client, content, mid, &options.audience).await;
+            }
+            options.open_album(&client, &to, extras.timer).await;
+            dispatch(&client, &to, &id, content, extras.options(mid)).await
+        })
     })
 }
 

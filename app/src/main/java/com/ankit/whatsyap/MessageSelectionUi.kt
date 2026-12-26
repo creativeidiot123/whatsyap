@@ -20,9 +20,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -113,7 +116,20 @@ internal fun canReactOrPinMessage(message: Message, live: Boolean): Boolean =
 
 internal fun canForwardMessage(message: Message, live: Boolean): Boolean =
     !message.revoked && if (message.media != null) live || message.copyableText().isNotEmpty()
-        else message.note.isEmpty() && message.copyableText().isNotEmpty()
+        else if (message.noteCode == "contact") noteContacts(message.note).let { cards -> cards.isNotEmpty() && cards.all { it.phone.isNotEmpty() } }
+        else (message.note.isEmpty() || message.noteCode in SENDABLE_NOTES) && message.copyableText().isNotEmpty() ||
+            message.noteCode == "location"
+
+/** Only the number, because the buttons beside it leave no space for words. Screen readers get the words. */
+@Composable
+internal fun SelectionCount(count: Int, modifier: Modifier = Modifier) {
+    val words = if (count == 1) stringResource(R.string.ui_chat_1_selected)
+        else stringResource(R.string.inbox_selected_count, count)
+    val locale = LocalConfiguration.current.locales[0]
+    val number = remember(count, locale) { java.text.NumberFormat.getIntegerInstance(locale).format(count) }
+    Text(number, modifier.clearAndSetSemantics { contentDescription = words },
+        style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 1)
+}
 
 @Composable
 internal fun MessageSelectionBar(
@@ -131,57 +147,51 @@ internal fun MessageSelectionBar(
     onSaveMedia: (() -> Unit)?,
     onShare: (() -> Unit)?,
     onInfo: (() -> Unit)?,
+    onSticker: (() -> Unit)?,
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     val showCopyInBar = selected.size > 1 && onCopy != null
     val hasOverflow = (selected.size == 1 && onCopy != null) ||
-        onPinToggle != null || onEdit != null || onSaveMedia != null || onShare != null || onInfo != null
+        onPinToggle != null || onEdit != null || onSaveMedia != null || onShare != null || onInfo != null || onSticker != null
 
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onClear) {
+        IconButton(onClick = onClear, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.chat_clear_selection))
         }
-        Text(
-            if (selected.size == 1) stringResource(R.string.ui_chat_1_selected)
-            else stringResource(R.string.inbox_selected_count, selected.size),
-            Modifier.weight(1f).padding(start = 4.dp),
-            style = MaterialTheme.typography.titleLargeEmphasized,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        SelectionCount(selected.size, Modifier.weight(1f).padding(start = 4.dp))
         if (selected.size == 1 && onReply != null) {
-            IconButton(onClick = onReply) {
+            IconButton(onClick = onReply, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.AutoMirrored.Rounded.Reply, stringResource(R.string.ui_full_screen_media_viewer_reply))
             }
         }
         if (onStarToggle != null) {
-            IconButton(onClick = { onStarToggle(!allStarred) }) {
+            IconButton(onClick = { onStarToggle(!allStarred) }, shapes = IconButtonDefaults.shapes()) {
                 Icon(
                     if (allStarred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                     stringResource(if (allStarred) R.string.message_action_unstar else R.string.message_action_star),
                 )
             }
         }
-        IconButton(onClick = onDelete) {
+        IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.Rounded.DeleteOutline, stringResource(R.string.message_action_delete))
         }
         if (onForward != null) {
-            IconButton(onClick = onForward) {
+            IconButton(onClick = onForward, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.AutoMirrored.Rounded.Forward, stringResource(R.string.message_action_forward))
             }
         }
         if (showCopyInBar) {
-            IconButton(onClick = onCopy) {
+            IconButton(onClick = onCopy, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Rounded.ContentCopy, stringResource(R.string.ui_git_hub_copy))
             }
         }
         if (hasOverflow) {
             Box {
-                IconButton(onClick = { menu = true }) {
+                IconButton(onClick = { menu = true }, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.Rounded.MoreVert, stringResource(R.string.home_menu))
                 }
                 DropdownMenu(menu, { menu = false }) {
@@ -208,6 +218,11 @@ internal fun MessageSelectionBar(
                             leadingIcon = { Icon(Icons.Rounded.Edit, null) },
                         )
                     }
+                    if (onSticker != null) DropdownMenuItem(
+                        text = { Text(stringResource(R.string.stickers_keep)) },
+                        onClick = { menu = false; onSticker() },
+                        leadingIcon = { Icon(Icons.Rounded.EmojiEmotions, null) },
+                    )
                     if (onSaveMedia != null && live) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.media_save)) },
@@ -249,7 +264,7 @@ internal fun QuickReactionBar(
         visible = visible,
         modifier = modifier,
         enter = scaleIn(motion.fastSpatialSpec(), initialScale = 0.85f) + fadeIn(motion.fastEffectsSpec()),
-        exit = scaleOut(motion.fastEffectsSpec(), targetScale = 0.85f) + fadeOut(motion.fastEffectsSpec()),
+        exit = scaleOut(motion.fastSpatialSpec(), targetScale = 0.85f) + fadeOut(motion.fastEffectsSpec()),
     ) {
         Surface(
             shape = CircleShape,
@@ -295,43 +310,6 @@ internal fun QuickReactionBar(
 }
 
 @Composable
-internal fun EmojiReactionPickerDialog(
-    myReaction: String?,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.message_action_react)) },
-        text = {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                for (emoji in EXTRA_REACTIONS) {
-                    val active = myReaction == emoji
-                    Box(
-                        Modifier.size(44.dp)
-                            .clip(CircleShape)
-                            .background(if (active) colors.primaryContainer else colors.surfaceContainerHigh)
-                            .clickable(role = Role.Button) { onSelect(emoji) },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(emoji, fontSize = 24.sp)
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(android.R.string.cancel))
-            }
-        },
-    )
-}
-
-@Composable
 internal fun PinDurationDialog(
     onSelect: (Long) -> Unit,
     onDismiss: () -> Unit,
@@ -341,19 +319,19 @@ internal fun PinDurationDialog(
         title = { Text(stringResource(R.string.message_pin_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { onSelect(PIN_DURATION_24H_SECS) }, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { onSelect(PIN_DURATION_24H_SECS) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.message_pin_24h))
                 }
-                OutlinedButton(onClick = { onSelect(PIN_DURATION_7D_SECS) }, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { onSelect(PIN_DURATION_7D_SECS) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.message_pin_7d))
                 }
-                OutlinedButton(onClick = { onSelect(PIN_DURATION_30D_SECS) }, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { onSelect(PIN_DURATION_30D_SECS) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.message_pin_30d))
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(android.R.string.cancel))
             }
         },
@@ -377,84 +355,11 @@ internal fun rememberActivePinnedMessages(pinned: List<Message>, key: ThreadKey)
 }
 
 @Composable
-internal fun PinnedMessageBanner(
-    active: List<Message>,
-    contacts: ContactBook,
-    onJump: (String) -> Unit,
-    onUnpin: ((Message) -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    if (active.isEmpty()) return
-    var cursor by remember(active.size) { mutableIntStateOf(0) }
-    val current = active[cursor.coerceIn(0, active.lastIndex)]
-    val colors = MaterialTheme.colorScheme
-    val words = androidx.compose.ui.platform.LocalResources.current
-    val preview = remember(current, contacts, words) { words.messageWords(current, contacts).plainStyle(contacts) }
-    Surface(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surfaceContainerHigh.copy(alpha = 0.96f),
-        tonalElevation = 2.dp,
-        shadowElevation = 2.dp,
-        border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.45f)),
-    ) {
-        Row(
-            Modifier.fillMaxWidth()
-                .clickable {
-                    onJump(current.id)
-                    if (active.size > 1) cursor = (cursor + 1) % active.size
-                }
-                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_pin),
-                stringResource(R.string.message_info_pinned),
-                Modifier.size(18.dp),
-                tint = colors.primary,
-            )
-            Column(Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        if (current.mine) stringResource(R.string.nav_you) else contacts.displaySender(current.author),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (active.size > 1) {
-                        Text(
-                            "${cursor + 1}/${active.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
-                        )
-                    }
-                }
-                Text(
-                    preview,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (onUnpin != null) IconButton(onClick = { onUnpin(current) }) {
-                Icon(Icons.Rounded.Close, stringResource(R.string.message_action_unpin), Modifier.size(18.dp))
-            }
-        }
-    }
-}
-
-@Composable
 internal fun MessageReactionsRow(
     reactionsRaw: String,
     mineAligned: Boolean,
     interactive: Boolean,
-    onTapReaction: (String) -> Unit,
+    onOpen: () -> Unit,
 ) {
     val badges = remember(reactionsRaw) { summarizeMessageReactions(reactionsRaw) }
     if (badges.isEmpty()) return
@@ -472,7 +377,7 @@ internal fun MessageReactionsRow(
                     .clip(CircleShape)
                     .background(bg)
                     .border(1.dp, stroke, CircleShape)
-                    .then(if (interactive) Modifier.clickable(role = Role.Button) { onTapReaction(badge.emoji) } else Modifier)
+                    .then(if (interactive) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier)
                     .padding(horizontal = 7.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),

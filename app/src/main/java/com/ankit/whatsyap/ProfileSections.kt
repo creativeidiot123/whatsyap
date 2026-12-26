@@ -45,7 +45,7 @@ internal fun ProfileActions(
 ) {
     val searchLabel = stringResource(R.string.search_messages)
     if (voice == null && video == null) {
-        FilledTonalButton({ dismiss(); search() }, Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        FilledTonalButton({ dismiss(); search() }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             Icon(Icons.Rounded.Search, null)
             Spacer(Modifier.width(8.dp))
             Text(searchLabel, textAlign = TextAlign.Center)
@@ -80,7 +80,7 @@ internal fun ProfileHeading(title: Int) {
 
 @Composable
 internal fun ExpandButton(expanded: Boolean, toggle: () -> Unit) {
-    TextButton(onClick = toggle, modifier = Modifier.fillMaxWidth()) {
+    TextButton(onClick = toggle, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(if (expanded) R.string.peer_less else R.string.peer_more))
         Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
     }

@@ -6,6 +6,8 @@
     <string name="call_choose_app">WhatsApp uygulamasını seçin</string>
     <string name="call_whatsapp_missing">Arama yapmak için resmî WhatsApp uygulamasını yükleyin.</string>
     <string name="call_open_error">Bu arama için WhatsApp açılamadı.</string>
+    <string name="call_needs_access">WhatsYap’ten aramak için kişilere ve telefona erişim izni verin.</string>
+    <string name="call_not_started">Arama başlatılamadı. WhatsApp’ta ara düğmesine dokunun veya kişiyi kaydedin.</string>
     <plurals name="updates_new">
         <item quantity="one">%1$d yeni güncelleme</item>
         <item quantity="other">%1$d yeni güncelleme</item>

@@ -10,6 +10,9 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 
+/** How far back a message from the chat history is still fetched by itself. */
+internal const val RECENT_MEDIA_MS = 7 * 86_400_000L
+
 // Only received files live here. The completion timestamp never changes on access.
 internal object MediaCache {
     private const val DEFAULT_DAYS = 7
@@ -38,9 +41,14 @@ internal object MediaCache {
     fun defaultDays(context: Context) = prefs(context).getInt("default", DEFAULT_DAYS).coerceIn(1, 30)
     fun limit(context: Context) = prefs(context).getInt("limit", 500).takeIf { it in limits } ?: 500
     fun wifi(context: Context) = prefs(context).getBoolean("wifi", true)
-    fun automaticEnabled(context: Context) = policyRevision.map { wifi(context) }.distinctUntilChanged()
+    /** How much may be fetched by itself, in MB. Zero is off, and raising it starts another look at what is missing. */
+    fun automaticLimit(context: Context) = policyRevision.map { if (wifi(context)) limit(context) else 0 }.distinctUntilChanged()
     fun overrideDays(context: Context, key: String) = prefs(context).getInt(key, 0).takeIf { it in 1..30 }
     fun days(context: Context, key: String) = overrideDays(context, key) ?: defaultDays(context)
+
+    /** Older messages of a chat stay out of the cache: their files have expired, or somebody cleared them. */
+    fun keptSince(context: Context, key: String, now: Long): Long = maxOf(now - days(context, key) * DAY,
+        prefs(context).getLong("cleared", 0), prefs(context).getLong("cleared-$key", 0))
 
     private suspend fun change(context: Context, apply: android.content.SharedPreferences.Editor.() -> Unit) =
         withContext(Dispatchers.IO) {
@@ -133,8 +141,9 @@ internal object MediaCache {
             sweep(context, SystemClock.now())
         }
         mutations.withLock {
-            check(!auto || wifi(context) && (receivedBytes ?: 0) + bytes <= limit(context) * 1024L * 1024)
-            check(android.os.StatFs(dir.path).availableBytes >= reserved + bytes + 8L * 1024 * 1024)
+            check(!auto || wifi(context))
+            if (auto && (receivedBytes ?: 0) + bytes > limit(context) * 1024L * 1024 ||
+                android.os.StatFs(dir.path).availableBytes < reserved + bytes + 8L * 1024 * 1024) throw CacheFull()
             reserved += bytes
         }
         try { return block() }
@@ -144,6 +153,7 @@ internal object MediaCache {
     suspend fun clear(context: Context, chatKey: String?): Boolean = withContext(Dispatchers.IO) {
         fun matches(file: File) = chatKey == null || file.name.startsWith("$chatKey~")
         mutations.withLock {
+            prefs(context).edit().putLong(if (chatKey == null) "cleared" else "cleared-$chatKey", SystemClock.now()).apply()
             active.value.forEach { (file, transfer) -> if (matches(file)) transfer.job.cancel() }
             var complete = true
             for (dir in context.cacheDir.listFiles().orEmpty()) {
@@ -208,6 +218,8 @@ internal object MediaCache {
         }
     }
 }
+
+internal class CacheFull : IllegalStateException("No room for this file")
 
 internal sealed interface DownloadState {
     data object Missing : DownloadState

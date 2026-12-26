@@ -5,6 +5,7 @@ use std::sync::{Arc, LazyLock};
 use tokio::runtime::{Builder, Runtime};
 
 use crate::Driver;
+use crate::compose::Body;
 use crate::{Sink, blocked_for_good, open, retire, slot};
 use whatsapp_rust::features::PresenceStatus;
 
@@ -406,7 +407,8 @@ pub extern "system" fn Java_com_ankit_whatsyap_WebNative_signal(
                     2 => client.chatstate().send_paused(&chat).await.is_ok(),
                     3 => client.chat_actions().pin_chat(&chat).await.is_ok(),
                     4 => client.chat_actions().unpin_chat(&chat).await.is_ok(),
-                    5 if !chat.is_group() => client.presence().subscribe(chat).await.is_ok(),
+                    5 => client.presence().subscribe(chat).await.is_ok(),
+                    30 => client.presence().unsubscribe(&chat).await.is_ok(),
                     8 => client
                         .chat_actions()
                         .archive_chat(&chat, None)
@@ -569,7 +571,8 @@ pub extern "system" fn Java_com_ankit_whatsyap_WebNative_signal(
     })
 }
 
-// SAFETY: matches WebNative.send(int, long, seven Strings, int, int). An empty quote ID means none.
+// SAFETY: matches WebNative.send(int, long, eight Strings, int, int, boolean). An empty quote ID
+// means none. A noted text is a `code\nvalue...` note, and a link is its preview.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_ankit_whatsyap_WebNative_send(
     mut env: JNIEnv,
@@ -583,8 +586,10 @@ pub extern "system" fn Java_com_ankit_whatsyap_WebNative_send(
     author: JString,
     body: JString,
     mentions: JString,
+    link: JString,
     timer: i32,
     forwarded: i32,
+    noted: jni::sys::jboolean,
 ) -> i32 {
     crate::jni_api::guard(index, Some(handle), -1, || {
         let (Ok(rt), Ok(slot)) = (RUNTIME.as_ref(), slot(index)) else {
@@ -598,14 +603,20 @@ pub extern "system" fn Java_com_ankit_whatsyap_WebNative_send(
             Some(author),
             Some(body),
             Some(mentions),
-        ] = [chat, id, text, quote, author, body, mentions].map(|s| string(&mut env, &s))
+            Some(link),
+        ] = [chat, id, text, quote, author, body, mentions, link].map(|s| string(&mut env, &s))
         else {
             return 0;
         };
         let quote = (!quote.is_empty()).then_some((quote, author, body));
         let extras = extras(timer, forwarded, &mentions);
+        let content = match (noted != 0, link.is_empty()) {
+            (true, _) => Body::Note(text),
+            (false, true) => Body::Text(text),
+            (false, false) => Body::Linked(text, link),
+        };
         rt.block_on(async {
-            crate::send(slot, handle, &chat, &id, &text, quote, extras)
+            crate::send(slot, handle, &chat, &id, content, quote, extras)
                 .await
                 .unwrap_or(0)
         })
@@ -617,6 +628,7 @@ pub(crate) fn extras(timer: i32, forwarded: i32, mentions: &str) -> crate::Extra
     crate::Extras {
         timer: timer.max(0) as u32,
         forwarded: forwarded.max(0) as u32,
+        everyone: mentions.lines().any(|m| m == "everyone"),
         mentions: mentions
             .lines()
             .filter_map(|m| m.parse::<Jid>().ok())

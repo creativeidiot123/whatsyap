@@ -262,3 +262,115 @@ fn values_a_sender_made_up_never_block_the_batch() {
     assert_eq!(kind, TIMER);
     assert!(fields[2].parse::<i32>().unwrap() > 0);
 }
+
+fn status(from_me: bool) -> MessageInfo {
+    let mut info = info();
+    info.source.chat = "status@broadcast".parse().unwrap();
+    info.source.is_from_me = from_me;
+    info
+}
+
+#[test]
+fn an_update_keeps_its_color_and_who_posted_it() {
+    let mut text = wa::ExtendedTextMessage::default();
+    text.text = Some("hi".into());
+    text.background_argb = Some(0xff11_2233);
+    let mut msg = Message::default();
+    msg.extended_text_message = MessageField::some(text);
+    let (kind, flags, _, fields) = encode(&status(false), &msg);
+    assert_eq!((kind, flags), (18, 0));
+    assert_eq!(fields[1], 0xff11_2233_u32.to_string());
+    assert_eq!(encode(&status(true), &msg).1, 2);
+}
+
+#[test]
+fn a_like_names_the_update_and_our_own_like_is_ignored() {
+    let mut like = wa::ReactionMessage::default();
+    let mut key = MessageKey::default();
+    key.id = Some("update".into());
+    like.key = MessageField::some(key);
+    like.text = Some("\u{1f49a}".into());
+    let mut msg = Message::default();
+    msg.reaction_message = MessageField::some(like);
+    let (kind, _, _, fields) = encode(&status(false), &msg);
+    assert_eq!(kind, 71);
+    assert_eq!(fields[2..], ["update", "456@s.whatsapp.net", "\u{1f49a}"]);
+    let mut batch = Batch::default();
+    batch.push(&status(true), &msg, None, "").unwrap();
+    assert_eq!(batch.count, 0);
+}
+
+#[test]
+fn a_link_preview_follows_its_message() {
+    let mut text = wa::ExtendedTextMessage::default();
+    text.text = Some("see https://a.example".into());
+    text.matched_text = Some("https://a.example".into());
+    text.title = Some("Two\nlines".into());
+    text.jpeg_thumbnail = Some(vec![0xff, 0xd8, 0xff]);
+    let mut msg = Message::default();
+    msg.extended_text_message = MessageField::some(text);
+    let mut batch = Batch::default();
+    batch.push(&info(), &msg, None, "").unwrap();
+    assert_eq!(batch.count, 2);
+    assert!(
+        batch
+            .bytes
+            .ends_with(b"https://a.example\nTwo lines\n\n/9j/")
+    );
+}
+
+#[test]
+fn a_vote_replaces_the_whole_choice_and_refuses_a_bad_hash() {
+    let chat = "123@g.us".parse().unwrap();
+    let vote = |voter, options: &[Vec<u8>]| {
+        let mut batch = Batch::default();
+        let frame = votes::VoteFrame {
+            chat: &chat,
+            alias: "",
+            poll: "poll",
+            voter,
+            at: 5,
+        };
+        batch.vote(frame, options).unwrap();
+        batch
+    };
+    let (kind, flags, _, fields) = read(&vote("456@lid", &[vec![0xab; 32]]));
+    assert_eq!((kind, flags), (69, 1));
+    assert_eq!(
+        fields[2..],
+        ["poll".into(), "456@lid".into(), "ab".repeat(32)]
+    );
+    let (_, flags, _, fields) = read(&vote("", &[]));
+    assert_eq!((flags, fields[4].as_str()), (3, ""));
+    assert_eq!(vote("456@lid", &[vec![1; 31]]).count, 0);
+    // History can name a voter by device, or in a group not at all.
+    for person in ["456:7@s.whatsapp.net", "456@c.us"] {
+        let (_, _, _, fields) = read(&vote(person, &[]));
+        assert_eq!(fields[3], "456@s.whatsapp.net", "{person}");
+    }
+    for nobody in ["123@g.us", "nobody"] {
+        assert_eq!(vote(nobody, &[]).count, 0, "{nobody}");
+    }
+}
+
+#[test]
+fn a_long_link_stays_whole_and_a_like_cannot_forge_a_line() {
+    let url = format!("https://a.example/{}", "x".repeat(900));
+    let mut text = wa::ExtendedTextMessage::default();
+    text.text = Some(url.clone());
+    text.matched_text = Some(url.clone());
+    text.title = Some("Title".into());
+    let mut msg = Message::default();
+    msg.extended_text_message = MessageField::some(text);
+    let mut batch = Batch::default();
+    batch.push(&info(), &msg, None, "").unwrap();
+    assert!(
+        batch
+            .bytes
+            .ends_with(format!("{url}\nTitle\n\n").as_bytes())
+    );
+    let by = "456@lid".parse().unwrap();
+    let mut batch = Batch::default();
+    batch.status_seen("s", &by, "x\n9@lid 5 x", 5).unwrap();
+    assert_eq!(batch.count, 0);
+}

@@ -17,7 +17,7 @@ data class Contact(
     val pushAt: Long = 0,
 )
 
-private val phonePlaceholder = Regex("""\+[0-9\s\-()]+""")
+internal val phonePlaceholder = Regex("""\+[0-9\s\-()]+""")
 
 internal fun isPersonJid(value: String): Boolean =
     value.endsWith("@s.whatsapp.net") || value.endsWith("@lid")
@@ -56,8 +56,7 @@ class ContactBook(val all: List<Contact> = emptyList()) {
         }
         val allowChatTitle = !isPersonJid(chat.id) || (contact == null || contact.savedAt == 0L)
         if (allowChatTitle && isHumanTitle(chat.title, chat.id)) return chat.title
-        if (contact != null && contact.pushName.isNotBlank()) return "~${contact.pushName}"
-        return formatPersonFallback(chat.id, contact)
+        return nickname(chat.id, contact) ?: formatPersonFallback(chat.id, contact)
     }
 
     fun displaySender(author: String): String {
@@ -66,10 +65,13 @@ class ContactBook(val all: List<Contact> = emptyList()) {
         if (contact != null) {
             if (contact.savedName.isNotBlank()) return contact.savedName
             if (contact.verifiedName.isNotBlank()) return contact.verifiedName
-            if (contact.pushName.isNotBlank()) return "~${contact.pushName}"
         }
-        return formatPersonFallback(author, contact)
+        return nickname(author, contact) ?: formatPersonFallback(author, contact)
     }
+
+    // WhatsApp's stand-in for a number, "+49∙∙∙12", is only for someone whose number is unknown.
+    private fun nickname(jid: String, contact: Contact?): String? = contact?.pushName
+        ?.takeIf { it.isNotBlank() && ('\u2219' !in it || displayPhone(jid) == null) }?.let { "~$it" }
 
     fun matchesQuery(chat: Chat, term: String): Boolean {
         if (displayChatTitle(chat).contains(term, ignoreCase = true)) return true
@@ -89,7 +91,8 @@ class ContactBook(val all: List<Contact> = emptyList()) {
     private fun formatPersonFallback(jid: String, contact: Contact?): String =
         formatPhoneFromJid(jid)
             ?: contact?.let { formatPhoneFromJid(it.id) ?: formatPhoneFromJid(it.alias) }
-            ?: jid.substringBefore("@").ifBlank { jid }
+            // The digits of a hidden address look like a phone number but aren't one.
+            ?: "~…" + jid.substringBefore("@").takeLast(4)
 
     override fun equals(other: Any?): Boolean = this === other || (other is ContactBook && all == other.all)
     override fun hashCode(): Int = all.hashCode()
@@ -139,12 +142,7 @@ internal fun mergeContactSync(existing: List<Contact>, event: ChatEvent.ContactS
             saved = row.saved
             savedAt = row.savedAt
         }
-        val betterPush = when {
-            row.pushAt > pushAt -> row.pushName.isNotBlank()
-            row.pushAt < pushAt -> false
-            else -> pushName.isBlank() && row.pushName.isNotBlank()
-        }
-        if (betterPush) {
+        if (row.pushName.isNotBlank() && (pushName.isBlank() || row.pushAt > pushAt)) {
             pushName = row.pushName
             pushAt = row.pushAt
         }
@@ -171,12 +169,13 @@ internal fun mergeContactSync(existing: List<Contact>, event: ChatEvent.ContactS
     }
 
     if (event.hasPush && event.pushName.isNotBlank() && event.pushName != "-") {
-        val applyPush = pushName.isBlank() ||
-            (event.at > 0L && event.at >= pushAt) ||
-            (event.at == 0L && pushAt == 0L)
-        if (applyPush && (event.pushName != pushName || (pushAt == 0L && event.at > 0L))) {
+        // A stand-in from a group's roster is kept at -1, so it loses to any name the person chose.
+        // Another group may know only a number with its middle hidden, which must not replace a name.
+        val lesser = event.at < 0 && '\u2219' in event.pushName && '\u2219' !in pushName
+        val applyPush = pushName.isBlank() || (event.at >= pushAt && !lesser)
+        if (applyPush && (event.pushName != pushName || (pushAt <= 0L && event.at > pushAt))) {
             pushName = event.pushName
-            if (event.at > 0L) pushAt = event.at
+            pushAt = event.at
         }
     }
 

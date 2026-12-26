@@ -130,11 +130,11 @@ internal fun AccountEditor(account: Account, dismiss: () -> Unit, save: (String,
             }
         },
         confirmButton = {
-            TextButton(onClick = { save(name.trim(), color) }, enabled = name.isNotBlank() && !invalid) {
+            TextButton(onClick = { save(name.trim(), color) }, shapes = ButtonDefaults.shapes(), enabled = name.isNotBlank() && !invalid) {
                 Text(stringResource(R.string.account_save))
             }
         },
-        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.account_cancel)) } }
+        dismissButton = { TextButton(onClick = dismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.account_cancel)) } }
     )
 }
 

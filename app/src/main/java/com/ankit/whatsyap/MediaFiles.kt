@@ -15,6 +15,7 @@ import java.io.OutputStream
 import java.util.UUID
 
 internal const val MEDIA_LIMIT = 128L * 1024 * 1024
+private const val SOUND_LIMIT = 1024L * 1024
 internal const val MAX_ATTACHMENTS_BATCH = 10
 internal const val CAMERA_TEMP_TTL_MS = 60L * 60 * 1000
 
@@ -68,7 +69,8 @@ internal fun cameraCaptureFile(context: Context, path: String?): File? {
 // A ticket is opaque SDK metadata, never a URL to be opened by Android.
 data class MediaSpec(val kind: MediaKind, val mime: String, val name: String, val size: Long,
                      val seconds: Int = 0, val caption: String = "", val ticket: String? = null,
-                     val width: Int = 0, val height: Int = 0, val preview: String = "") {
+                     val width: Int = 0, val height: Int = 0, val preview: String = "",
+                     val extra: MediaExtra = MediaExtra()) {
     internal val previousLabel get() = if (kind == MediaKind.Voice || kind == MediaKind.Audio) "Audio message" else kind.label
     internal fun previewBytes() = runCatching { Base64.decode(preview, Base64.NO_WRAP) }.getOrDefault(byteArrayOf())
     override fun toString() = "MediaSpec($kind, $size bytes)"
@@ -80,7 +82,8 @@ class MediaCodecRoom {
     @TypeConverter fun encode(item: MediaSpec?): String? = item?.let {
         JSONObject().put("k", it.kind.code).put("m", it.mime).put("n", it.name)
             .put("b", it.size).put("s", it.seconds).put("c", it.caption).put("t", it.ticket)
-            .put("w", it.width).put("h", it.height).put("p", it.preview).toString()
+            .put("w", it.width).put("h", it.height).put("p", it.preview)
+            .apply { it.extra.write(this) }.toString()
     }
 
     @TypeConverter fun decode(value: String?): MediaSpec? = value?.let {
@@ -88,7 +91,8 @@ class MediaCodecRoom {
             val obj = JSONObject(it)
             MediaSpec(MediaKind.entries.first { k -> k.code == obj.getInt("k") }, obj.getString("m"),
                 obj.getString("n"), obj.getLong("b"), obj.getInt("s"), obj.getString("c"),
-                if (obj.has("t")) obj.getString("t") else null, obj.optInt("w"), obj.optInt("h"), obj.optString("p"))
+                if (obj.has("t")) obj.getString("t") else null, obj.optInt("w"), obj.optInt("h"), obj.optString("p"),
+                MediaExtra.read(obj))
         }.getOrElse {
             // A damaged attachment must never go through the ordinary text send path.
             MediaSpec(MediaKind.Document, "", "attachment", 0)
@@ -117,6 +121,7 @@ internal suspend fun copyLimited(input: InputStream, output: OutputStream, limit
 
 internal class MediaFiles(private val context: Context, private val account: String) {
     init { require(account.matches(Regex("web-[a-z0-9-]+"))) }
+    internal val cacheDir: File get() = context.cacheDir
     private val sent = File(context.noBackupFilesDir, "sent-$account")
     private val received = File(context.cacheDir, "received-$account")
     private fun token(chat: String, id: String) = UUID.nameUUIDFromBytes("$chat\u0000$id".encodeToByteArray()).toString()
@@ -162,13 +167,20 @@ internal class MediaFiles(private val context: Context, private val account: Str
         }
         var mime = resolver.getType(uri)?.substringBefore(';')?.trim()?.lowercase()?.takeIf { it.matches(Regex("[a-zA-Z0-9.+_-]+/[a-zA-Z0-9.+_-]+")) && it.length <= 128 }
             ?: "application/octet-stream"
-        val kind = resolveMediaKind(requested, mime, photoQuality)
+        var kind = resolveMediaKind(requested, mime, photoQuality)
         requireNotNull(resolver.openInputStream(uri)).use { input ->
             tmp.outputStream().use { out -> copyLimited(input, out) }
         }
         var width = 0
         var height = 0
         var preview = ""
+        // One that can't be played is sent as the picture it shows first.
+        val gif = kind == MediaKind.Photo && mime == "image/gif" && try { gifToVideo(tmp); true }
+            catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { false }
+        if (gif) {
+            kind = MediaKind.Video
+            mime = "video/mp4"
+        }
         if (kind == MediaKind.Photo) {
             require(mime.startsWith("image/") || mime == "application/octet-stream")
             val photo = decodePhoto(tmp, photoQuality.maxSide)
@@ -234,6 +246,7 @@ internal class MediaFiles(private val context: Context, private val account: Str
             width = width,
             height = height,
             preview = preview,
+            extra = MediaExtra(gif = gif),
         )
         return StagedAttachment(
             file = tmp,
@@ -250,15 +263,25 @@ internal class MediaFiles(private val context: Context, private val account: Str
             "You", Delivery.Pending, media = media, note = media.note, forwarded = forwarded)
         val target = file(message)
 
-        // Complete the insert or roll back the file, even if the screen closes.
-        mutations.withLock {
-            withContext(NonCancellable) {
-                sent.mkdirs()
-                check(source.renameTo(target))
-                try { store.enqueueMessage(message, reply, live = true) }
-                catch (error: Throwable) { target.delete(); throw error }
-            }
+        publish(source, target) { store.enqueueMessage(message, reply, live = true) }
+    }
+
+    // Complete the insert or roll back the file, even if the screen closes.
+    private suspend fun publish(source: File, target: File, insert: suspend () -> Unit) = mutations.withLock {
+        withContext(NonCancellable) {
+            sent.mkdirs()
+            val sound = MediaExtra.soundFile(target)
+            check(source.renameTo(target))
+            MediaExtra.soundFile(source).renameTo(sound)
+            try { insert() } catch (error: Throwable) { target.delete(); sound.delete(); throw error }
         }
+    }
+
+    /** Our own photo or video update. It is posted from the account's queue, like a message. */
+    suspend fun queueStatus(store: ChatStore, source: File, media: MediaSpec) = withContext(Dispatchers.IO) {
+        require(media.ticket == null && media.size in 1..MEDIA_LIMIT && source.length() == media.size)
+        val status = ownStatus(media.caption, media = media)
+        publish(source, file(status.asMessage())) { check(store.insertStatus(status) != -1L) }
     }
 
     fun observe(message: Message) = MediaCache.observe(receivedFile(message.chatId, message.id)) { cached(message) }
@@ -269,6 +292,15 @@ internal class MediaFiles(private val context: Context, private val account: Str
             target.isFile && target.length() == message.media?.size &&
                 (message.media.ticket == null || MediaCache.valid(context, target, SystemClock.now()))
         }
+    }
+
+    /** What should be on this phone but isn't: recent files that haven't expired or been cleared by hand. */
+    suspend fun wanted(store: ChatStore, now: Long = SystemClock.now()): List<MessageRef> = withContext(Dispatchers.IO) {
+        store.recentAttachments(now - 30 * 86_400_000L).filter { row ->
+            row.media.ticket != null && row.media.size in 1..MEDIA_LIMIT &&
+                row.position > MediaCache.keptSince(context, MediaCache.key(account, row.chatId), now) &&
+                !receivedFile(row.chatId, row.id).isFile
+        }.map { MessageRef(it.chatId, it.id) }
     }
 
     fun cancel(message: Message) = MediaCache.cancel(receivedFile(message.chatId, message.id))
@@ -285,7 +317,7 @@ internal class MediaFiles(private val context: Context, private val account: Str
 
     suspend fun checkCurrent(writer: AccountWriter, message: Message) {
         check(writer.account.id == account)
-        val current = requireNotNull(writer.store.message(message.chatId, message.id))
+        val current = requireNotNull(writer.store.holder(message.chatId, message.id))
         check(current.media != null && current.media == message.media && !current.revoked &&
             (current.expiresAt ?: Long.MAX_VALUE) > SystemClock.now())
     }
@@ -294,13 +326,42 @@ internal class MediaFiles(private val context: Context, private val account: Str
         MediaCache.obtain(receivedFile(chat, id), auto) {
             withContext(Dispatchers.IO) {
                 check(writer.account.id == account)
-                val message = requireNotNull(writer.store.message(chat, id))
+                val message = requireNotNull(writer.store.holder(chat, id))
                 val spec = requireNotNull(message.media)
                 check(spec.size in 1..MEDIA_LIMIT && !message.revoked && (message.expiresAt ?: Long.MAX_VALUE) > SystemClock.now())
                 val target = file(message)
                 if (cached(message)) target else download(writer, message, spec, target, auto)
             }
         }
+
+    /** A copy of a message's file that the send queue may take. */
+    suspend fun copyOf(writer: AccountWriter, message: Message): Pair<File, MediaSpec> {
+        val media = requireNotNull(message.media)
+        val source = obtain(writer, message.chatId, message.id)
+        MediaCache.hold(source)
+        try {
+            return withContext(Dispatchers.IO) {
+                val copy = File.createTempFile("fwd-", ".part", context.cacheDir)
+                try { source.inputStream().use { input -> copy.outputStream().use { copyLimited(input, it) } } }
+                catch (e: Throwable) { copy.delete(); throw e }
+                copy to media.copy(ticket = null, size = copy.length(),
+                    extra = MediaExtra(gif = media.extra.gif, animated = media.extra.animated))
+            }
+        } finally { MediaCache.release(source) }
+    }
+
+    /** The sound of a sticker, fetched when it is first wanted. */
+    suspend fun sound(writer: AccountWriter, message: Message): File? = withContext(Dispatchers.IO) {
+        val target = MediaExtra.soundFile(file(message))
+        val ticket = message.media?.extra?.sound.orEmpty().substringAfter(',', "")
+        if (target.isFile || ticket.isEmpty()) return@withContext target.takeIf { it.isFile }
+        received.mkdirs()
+        val tmp = File.createTempFile("fetch-", ".part", received)
+        try {
+            val done = writer.signals?.fetch(message, Base64.decode(ticket, Base64.NO_WRAP), tmp.path) { check(it <= SOUND_LIMIT) } == true
+            target.takeIf { done && tmp.length() in 1..SOUND_LIMIT && tmp.renameTo(target) }
+        } finally { tmp.delete() }
+    }
 
     private suspend fun download(
         writer: AccountWriter, message: Message, spec: MediaSpec, target: File, auto: Boolean,
@@ -329,8 +390,10 @@ internal class MediaFiles(private val context: Context, private val account: Str
             for (row in store.expire(now)) {
                 val name = token(row.chatId, row.id)
                 MediaCache.remove(receivedFile(row.chatId, row.id))
+                MediaExtra.soundFile(receivedFile(row.chatId, row.id)).delete()
                 File(received, name).delete()
                 File(sent, name).delete()
+                MediaExtra.soundFile(File(sent, name)).delete()
             }
         }
     }
@@ -344,8 +407,13 @@ internal class MediaFiles(private val context: Context, private val account: Str
             }
             val files = sent.listFiles().orEmpty().toList() + received.listFiles().orEmpty().toList()
             if (files.isEmpty()) return@withContext
-            val live = store.attachments().associateBy { token(it.chatId, it.id) }
+            val live = (store.attachments() + store.statusFiles().map { MessageRef(STATUS_CHAT, it) })
+                .associateBy { token(it.chatId, it.id) }
             for (f in files) {
+                if (f.extension == "sound") {
+                    if (f.nameWithoutExtension.substringAfter('~') !in live) f.delete()
+                    continue
+                }
                 if (f.extension.isNotEmpty()) {
                     if (startup && f.extension in listOf("part", "upload")) f.delete()
                     continue

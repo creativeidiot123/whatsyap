@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.ankit.whatsyap
 
 import androidx.compose.ui.text.style.TextDirection
@@ -41,6 +43,8 @@ internal fun PeerAvatar(
     modifier: Modifier = Modifier, personalScheme: ColorScheme? = null,
     accountId: String?, commonGroup: String = "",
     photoLabel: String? = null, longPress: (() -> Unit)? = null,
+    /** Replaces opening the photo. */
+    onClick: (() -> Unit)? = null,
 ) {
     val community = glyph == AvatarPlaceholderGlyph.COMMUNITY
     val owner = accountId?.let { LocalPeerProfiles.current[it] }
@@ -50,8 +54,8 @@ internal fun PeerAvatar(
     var expanded by rememberSaveable(accountId, seed, commonGroup) { mutableStateOf(false) }
     val target = if (photoLabel == null) modifier else modifier
         .semantics { contentDescription = photoLabel }
-        .combinedClickable(onClickLabel = stringResource(R.string.wa_photo),
-            onLongClick = longPress, onClick = { expanded = true })
+        .combinedClickable(onClickLabel = stringResource(if (onClick == null) R.string.wa_photo else R.string.wa_profile),
+            onLongClick = longPress, onClick = onClick ?: { expanded = true })
     if (preview == null) {
         GeneratedAvatarPlaceholder(seed, glyph, size, target, personalScheme)
     } else {
@@ -61,7 +65,7 @@ internal fun PeerAvatar(
         val close = { expanded = false }
         ProfilePhotoDialog(close) {
             if (owner != null && !hidden && image == null) {
-                CircularProgressIndicator()
+                LoadingIndicator()
             } else if (preview != null && owner != null) {
                 ZoomablePhoto(peerPhoto(owner, seed, community, true, commonGroup)?.bitmap ?: preview, close, {})
             } else {
@@ -81,7 +85,7 @@ internal fun ProfilePhotoDialog(close: () -> Unit, content: @Composable () -> Un
         Box(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding(),
             contentAlignment = Alignment.Center) {
             content()
-            IconButton(close, Modifier.align(Alignment.TopEnd).padding(4.dp),
+            IconButton(close, shapes = IconButtonDefaults.shapes(), modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
                 colors = IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = .55f))) {
                 Icon(Icons.Rounded.Close, stringResource(R.string.close), tint = Color.White)
             }
@@ -95,8 +99,14 @@ private class PhotoResult(val bitmap: Bitmap?)
 @Composable
 private fun peerPhoto(owner: PeerProfiles, jid: String, community: Boolean, full: Boolean, commonGroup: String): PhotoResult? =
     key(owner, jid, community, full, commonGroup) {
-        val cached = remember { owner.peek(jid, community, full, commonGroup)?.let(::PhotoResult) }
-        cached ?: produceState<PhotoResult?>(null) {
+        val cached = remember { owner.peek(jid, community, full, commonGroup) }
+        val shown = remember { cached?.let { PhotoResult(it.bitmap) } }
+        if (cached?.fresh == true) shown else produceState(shown) {
+            if (value == null) owner.saved(jid, community, full, commonGroup)?.let { value = PhotoResult(it) }
+            if (!owner.online) {
+                if (value == null) value = PhotoResult(null)
+                owner.awaitOnline()
+            }
             value = PhotoResult(owner.photo(jid, community, full, commonGroup))
         }.value
     }
@@ -117,6 +127,7 @@ internal fun PeerInfo(
     media: List<Message>?,
     viewMedia: (String) -> Unit,
     openGroup: (String) -> Unit,
+    activity: String?,
     settings: @Composable () -> Unit,
     actions: @Composable () -> Unit,
 ) {
@@ -128,7 +139,7 @@ internal fun PeerInfo(
     val photoKey = state.contacts.canonicalKey(jid)
     val phone = state.contacts.displayPhone(jid)
     Dialog(dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        key(account, jid, profiles) {
+        key(account, jid, profiles, state.online) {
             var loading by remember { mutableStateOf(profiles != null) }
             val details by produceState<PeerDetails?>(null) {
                 value = profiles?.details(jid)
@@ -157,14 +168,14 @@ internal fun PeerInfo(
             val selectedMember = selected?.let { id -> roster?.firstOrNull { it.jid == id && !it.mine } }
             if (selectedMember != null) {
                 val contact = selectedMember.contact(state)
-                MemberInfo(contact, chat.id, profiles, caller, { selected = null }) {
+                MemberInfo(contact, chat.id, profiles, caller, { selected = null }, selectedMember.admin) {
                     message(contact.withExistingChat(state))
                 }
             }
             Surface(Modifier.fillMaxSize(), color = colors.surface) {
                 Column(Modifier.safeDrawingPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(dismiss) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.full_screen_status_viewer_back)) }
+                        IconButton(dismiss, shapes = IconButtonDefaults.shapes()) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.full_screen_status_viewer_back)) }
                         Text(if (collapsed) title else stringResource(R.string.chat_info),
                             style = MaterialTheme.typography.titleLargeEmphasized.copy(textDirection = TextDirection.Content),
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -174,7 +185,7 @@ internal fun PeerInfo(
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         item("hero") {
                             Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge)
-                                .background(colors.secondaryContainer).animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())
+                                .background(colors.secondaryContainer).animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
                                 .padding(20.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ProfileImage(account, photoKey, group, title)
@@ -183,8 +194,10 @@ internal fun PeerInfo(
                                 if (phone != null && phone != title) Text(phone,
                                     style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr))
                                 Text(state.account.label, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
-                                if (!state.online) Text(stringResource(R.string.home_offline), style = MaterialTheme.typography.labelMedium)
-                                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                (if (state.online) activity else stringResource(R.string.home_offline))?.let {
+                                    Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                                }
+                                if (loading) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                                 if (about.isNotBlank()) Text(about, textAlign = TextAlign.Center,
                                     style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content))
                                 val exit = state.exits[jid]
@@ -204,7 +217,7 @@ internal fun PeerInfo(
                                         OutlinedTextField(state = query, modifier = Modifier.fillMaxWidth(),
                                             lineLimits = TextFieldLineLimits.SingleLine,
                                             trailingIcon = if (term.isNotEmpty()) ({
-                                                IconButton({ query.edit { replace(0, length, "") } }) {
+                                                IconButton({ query.edit { replace(0, length, "") } }, shapes = IconButtonDefaults.shapes()) {
                                                     Icon(Icons.Rounded.Close, stringResource(R.string.ui_home_clear_search))
                                                 }
                                             }) else null,
@@ -238,7 +251,7 @@ internal fun PeerInfo(
                             }
                         }
                         item("media") { ProfileHeading(R.string.peer_media) }
-                        if (media == null) item("loadingMedia") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                        if (media == null) item("loadingMedia") { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
                         else if (rows.isEmpty()) item("noMedia") { Text(stringResource(R.string.peer_empty)) }
                         items(if (allMedia) rows else rows.take(2), key = { "media:" + it.first().id }) {
                             MediaRow(it, viewMedia)
@@ -294,14 +307,16 @@ private fun SharedItems(history: List<Message>, jump: (String) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MemberInfo(
+internal fun MemberInfo(
     contact: ContactPickerItem, groupId: String, profiles: PeerProfiles?, caller: @Composable (String) -> CallActions,
-    close: () -> Unit, message: suspend () -> Unit,
+    close: () -> Unit, admin: Boolean = false, message: suspend () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
-    val about by produceState<String?>(null, contact.jid, profiles) {
-        value = profiles?.details(contact.jid)?.description
+    // The answer can turn a hidden address into a number. That is still the same person, so nothing is asked twice.
+    val address = remember { contact.jid }
+    val about by produceState<String?>(null, address, profiles) {
+        value = profiles?.details(address)?.description
     }
     val sheet = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
@@ -311,23 +326,26 @@ private fun MemberInfo(
         val calls = caller(contact.phone?.removePrefix("+")?.let { "$it@s.whatsapp.net" } ?: contact.jid)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ProfileImage(contact.account.id, contact.jid, false, contact.displayName, groupId)
+            ProfileImage(contact.account.id, address, false, contact.displayName, groupId)
             Text(contact.displayName, style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
             contact.phone?.takeIf { it != contact.displayName }?.let {
                 Text(it, style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr))
+            }
+            if (admin) Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.tertiaryContainer) {
+                Text(stringResource(R.string.peer_admin), Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
             }
             about?.takeIf(String::isNotBlank)?.let {
                 Text(it, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content))
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(enabled = !busy, onClick = {
+                Button(enabled = !busy, shapes = ButtonDefaults.shapes(), onClick = {
                     if (!busy) {
                         busy = true
                         scope.launch { try { message() } finally { busy = false } }
                     }
                 }) { Text(stringResource(R.string.peer_message)) }
-                FilledTonalIconButton(calls.voice) { Icon(Icons.Rounded.Call, stringResource(R.string.chat_voice_call)) }
-                FilledTonalIconButton(calls.video) { Icon(Icons.Rounded.Videocam, stringResource(R.string.chat_video_call)) }
+                FilledTonalIconButton(calls.voice, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Call, stringResource(R.string.chat_voice_call)) }
+                FilledTonalIconButton(calls.video, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Videocam, stringResource(R.string.chat_video_call)) }
             }
         }
     }

@@ -37,10 +37,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun CommunitiesPage(
+    items: List<CommunityThread>,
     accounts: List<AccountState>,
     selectedAccount: String?,
     picker: () -> Unit,
@@ -50,10 +53,11 @@ internal fun CommunitiesPage(
     settings: () -> Unit,
     storage: () -> Unit,
     open: (ThreadKey) -> Unit,
+    visible: Boolean, refresh: CommunityRefresh,
 ) {
     val scheme = MaterialTheme.colorScheme
     val motion = MaterialTheme.motionScheme
-    val items = remember(accounts, selectedAccount) { communities(accounts, selectedAccount) }
+    val joins by refresh.joins.collectAsStateWithLifecycle()
     val showAccount = accounts.size > 1 && selectedAccount == null
     val keySaver = remember {
         listSaver<ThreadKey?, String>(
@@ -66,8 +70,21 @@ internal fun CommunitiesPage(
         items.find { it.key == selectedCommunityKey } ?: items.firstOrNull()
     }
     LaunchedEffect(items.map { it.key }) {
-        if (items.isEmpty()) selectedCommunityKey = null
-        else if (items.none { it.key == selectedCommunityKey }) selectedCommunityKey = items.first().key
+        // After a restart the account of the open community may still be on its way.
+        val opening = selectedCommunityKey?.let { key -> accounts.none { it.account.id == key.accountId } } == true
+        if (!opening && items.none { it.key == selectedCommunityKey }) selectedCommunityKey = items.firstOrNull()?.key
+    }
+    val wanted = currentCommunity?.takeIf { visible && it.online && it.account.live }?.key
+    LaunchedEffect(wanted) {
+        delay(300) // Tapping past a community on the way to another one asks nothing.
+        wanted?.let(refresh::list)
+    }
+    var joinKey by rememberSaveable(stateSaver = keySaver) { mutableStateOf<ThreadKey?>(null) }
+    val joined = joinKey?.let { key -> accounts.find { it.account.id == key.accountId }?.let { state ->
+        !state.readOnly(key.chatId) && state.summaries.any { it.chat.id == key.chatId && !it.chat.locked } } } == true
+    LaunchedEffect(joined, visible) {
+        // The group on the join sheet has become a chat.
+        if (joined && visible) joinKey?.let { joinKey = null; open(it) }
     }
     var showInfoSheet by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
@@ -127,7 +144,7 @@ internal fun CommunitiesPage(
         }
 
         if (accounts.any { it.loading && (selectedAccount == null || selectedAccount == it.account.id) }) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            LinearWavyProgressIndicator(Modifier.fillMaxWidth().noRoom())
         }
 
         if (items.isEmpty()) {
@@ -151,7 +168,7 @@ internal fun CommunitiesPage(
                             community = community,
                             selected = currentCommunity?.key == community.key,
                             showAccountDot = showAccount,
-                            modifier = Modifier.animateItem(),
+                            modifier = movingRow(),
                             onSelect = { selectedCommunityKey = community.key },
                             onTogglePin = { pinCommunity(community.key, community.title) },
                         )
@@ -159,7 +176,7 @@ internal fun CommunitiesPage(
                     if (pinnedItems.isNotEmpty() && unpinnedItems.isNotEmpty()) {
                         item(key = "pinned_divider") {
                             HorizontalDivider(
-                                Modifier.width(28.dp).padding(vertical = 2.dp).animateItem(),
+                                Modifier.width(28.dp).padding(vertical = 2.dp).then(movingRow()),
                                 color = scheme.outlineVariant,
                             )
                         }
@@ -169,7 +186,7 @@ internal fun CommunitiesPage(
                             community = community,
                             selected = currentCommunity?.key == community.key,
                             showAccountDot = showAccount,
-                            modifier = Modifier.animateItem(),
+                            modifier = movingRow(),
                             onSelect = { selectedCommunityKey = community.key },
                             onTogglePin = { pinCommunity(community.key, community.title) },
                         )
@@ -201,6 +218,8 @@ internal fun CommunitiesPage(
                                 },
                                 onClearSelection = { selectedGroupKeys = emptySet() },
                                 onOpenGroup = open,
+                                joins = joins,
+                                onOpenOther = { joinKey = ThreadKey(community.account.id, it.id) },
                             )
                         }
                     }
@@ -209,6 +228,16 @@ internal fun CommunitiesPage(
         }
     }
 
+    val joining = joinKey
+    val group = joining?.takeIf { it.accountId == currentCommunity?.account?.id }
+        ?.let { key -> currentCommunity?.others?.find { it.id == key.chatId } }
+    if (visible && joining != null && currentCommunity != null && group != null) {
+        JoinGroupSheet(
+            community = currentCommunity.key, group = group, state = joins[joining],
+            join = { refresh.join(currentCommunity.key, group) },
+            dismiss = { joinKey = null; refresh.seen(joining) },
+        )
+    }
     if (showInfoSheet && currentCommunity != null) {
         CommunityInfoSheet(
             community = currentCommunity,

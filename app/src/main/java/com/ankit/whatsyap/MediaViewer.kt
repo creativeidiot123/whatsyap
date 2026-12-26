@@ -3,7 +3,6 @@ package com.ankit.whatsyap
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
-import android.media.MediaPlayer
 import android.os.Build
 import android.widget.MediaController
 import android.widget.VideoView
@@ -22,8 +21,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -32,12 +29,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import java.io.File
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 @Composable
 internal fun MediaTile(
     account: String, message: Message, onLongPress: () -> Unit,
-    view: () -> Unit, saveCopy: () -> Unit, writer: () -> AccountWriter?,
+    view: () -> Unit, saveCopy: () -> Unit, cell: Modifier? = null, writer: () -> AccountWriter?,
 ) {
     val spec = message.media ?: return
     val context = LocalContext.current
@@ -46,10 +45,8 @@ internal fun MediaTile(
     val files = remember(account) { MediaFiles(context.applicationContext, account) }
     val state by remember(files, message.chatId, message.id, spec) { files.observe(message) }
         .collectAsStateWithLifecycle(DownloadState.Missing)
-    var opened by remember(account, message.id, spec) { mutableStateOf<File?>(null) }
     var busy by remember { mutableStateOf<Job?>(null) }
     var error by remember { mutableStateOf(false) }
-    var played by androidx.compose.runtime.saveable.rememberSaveable(account, message.id) { mutableStateOf(false) }
 
     fun load(action: suspend (File, AccountWriter) -> Unit) {
         if (busy != null) return
@@ -63,7 +60,6 @@ internal fun MediaTile(
                 MediaCache.hold(file)
                 try {
                     action(file, owner)
-                    if (opened != null) snapshotFlow { opened }.first { it == null }
                 } finally { MediaCache.release(file) }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = true }
@@ -79,58 +75,80 @@ internal fun MediaTile(
     if (documentError) AlertDialog(
         onDismissRequest = { documentError = false },
         text = { Text(stringResource(R.string.document_unavailable)) },
-        confirmButton = { TextButton({ documentError = false; saveCopy() }) { Text(stringResource(R.string.media_save)) } },
-        dismissButton = { TextButton({ documentError = false }) { Text(stringResource(R.string.close)) } },
+        confirmButton = { TextButton({ documentError = false; saveCopy() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.media_save)) } },
+        dismissButton = { TextButton({ documentError = false }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.close)) } },
     )
-    val target = remember(files, message.chatId, message.id, spec) { files.file(message) }
-    MediaSample(spec, target, state, error,
-        onTap = {
-            val show = state == DownloadState.Ready || spec.kind == MediaKind.Voice
-            if (show && spec.kind.visual) view()
-            else load { source, owner ->
-                if (!show || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@load
-                if (open == null) opened = source
-                else {
-                    val preview = DocumentPreview(context.applicationContext)
-                    try {
-                        val intent = preview.prepare(source, spec)
-                        files.checkCurrent(owner, message)
-                        if (owner === writer() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                            reading = true
-                            open.launch(intent)
-                            snapshotFlow { reading }.first { !it }
-                        }
-                    } catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { documentError = true }
-                    finally { reading = false; preview.close() }
-                }
-            }
-        },
-        onCancel = { files.cancel(message); busy?.cancel() }, onLongPress = onLongPress)
-    if (error) Text(stringResource(R.string.media_fetch_error), style = MaterialTheme.typography.bodySmall)
-    opened?.let { file ->
-        AlertDialog(onDismissRequest = { opened = null },
-            title = { Text(spec.title(context), maxLines = 3) },
-            text = {
-                MediaPreview(file, spec, playVoice = spec.kind == MediaKind.Voice) {
+    if (spec.kind == MediaKind.Voice || spec.kind == MediaKind.Audio) {
+        val key = "$account/${message.chatId}/${message.id}"
+        val playback by remember(key) { VoicePlayback.state.map { it?.takeIf { p -> p.key == key } }.distinctUntilChanged() }
+            .collectAsStateWithLifecycle(null)
+        // Told once per listen, and only after a sound was really started.
+        var played by androidx.compose.runtime.saveable.rememberSaveable(account, message.id) { mutableStateOf(false) }
+        VoiceTile(spec, state, error, playback, onCancel = { files.cancel(message); busy?.cancel() }, onLongPress = onLongPress,
+            onPlay = {
+                load { source, owner ->
+                    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@load
+                    VoicePlayback.toggle(context, key, spec.seconds, source) { error = true }
                     if (!played && spec.kind == MediaKind.Voice && !message.mine) {
                         played = true
-                        scope.launch {
-                            val sender = if (message.chatId.endsWith("@g.us")) message.author else ""
-                            writer()?.signals?.signal(message.chatId, ChatAction.Played, sender, message.id)
-                        }
+                        val sender = if (message.chatId.endsWith("@g.us")) message.author else ""
+                        optionalWork("played receipt") { owner.signals?.signal(message.chatId, ChatAction.Played, sender, message.id) }
                     }
                 }
-            },
-            dismissButton = {
-                TextButton({ opened = null; saveCopy() }) { Text(stringResource(R.string.media_save)) }
-            },
-            confirmButton = { TextButton({ opened = null }) { Text(stringResource(R.string.close)) } })
+            }) {
+            if (spec.kind == MediaKind.Voice && android.os.Build.VERSION.SDK_INT >= 33) Transcript(spec, state == DownloadState.Ready) {
+                val owner = requireNotNull(writer())
+                val source = files.request(owner, message)
+                MediaCache.hold(source)
+                val text = try { VoiceText.read(context.applicationContext, source) } finally { MediaCache.release(source) }
+                if (text.isNotBlank()) owner.write { saveTranscript(message.chatId, message.id, text) }
+                text
+            }
+        }
+        if (error) Text(stringResource(R.string.media_fetch_error), style = MaterialTheme.typography.bodySmall)
+        return
     }
+    val target = remember(files, message.chatId, message.id, spec) { files.file(message) }
+    var round by remember { mutableIntStateOf(0) }
+    MediaSample(spec, target, state, error, round = round,
+        onTap = {
+            val show = state == DownloadState.Ready
+            if (show && spec.kind.visual) view()
+            else load { source, owner ->
+                if (spec.kind == MediaKind.Sticker) {
+                    round++
+                    if (spec.extra.sound.isEmpty() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@load
+                    files.sound(owner, message)?.let { sound -> VoicePlayback.toggle(context, sound.path, 0, sound) {} }
+                    return@load
+                }
+                val reader = open ?: return@load
+                if (!show || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@load
+                val preview = DocumentPreview(context.applicationContext)
+                try {
+                    val intent = preview.prepare(source, spec)
+                    files.checkCurrent(owner, message)
+                    if (owner === writer() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        reading = true
+                        reader.launch(intent)
+                        snapshotFlow { reading }.first { !it }
+                    }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { documentError = true }
+                finally { reading = false; preview.close() }
+            }
+        },
+        onCancel = { files.cancel(message); busy?.cancel() }, onLongPress = onLongPress, cell = cell)
+    if (error && cell == null) MediaFetchError(spec.kind)
 }
 
+/** No wider than a picture or sticker above it, so the space around that stays even. */
 @Composable
-internal fun MediaPreview(file: File, spec: MediaSpec, playVoice: Boolean = false, onPlayed: () -> Unit) {
+internal fun MediaFetchError(kind: MediaKind) = Text(stringResource(R.string.media_fetch_error),
+    if (kind.visual || kind == MediaKind.Sticker) Modifier.widthIn(max = kind.tileWidth).padding(start = 8.dp, top = 4.dp, end = 8.dp) else Modifier,
+    style = MaterialTheme.typography.bodySmall)
+
+@Composable
+internal fun MediaPreview(file: File, spec: MediaSpec) {
     var failed by remember(file) { mutableStateOf(false) }
     if (failed) {
         Text(stringResource(R.string.media_preview_error))
@@ -144,7 +162,7 @@ internal fun MediaPreview(file: File, spec: MediaSpec, playVoice: Boolean = fals
                 catch (_: Exception) { failed = true }
             }
             val image = bitmap
-            if (image == null) LinearProgressIndicator() else {
+            if (image == null) LinearWavyProgressIndicator() else {
                 var scale by remember { mutableFloatStateOf(1f) }
                 var offset by remember { mutableStateOf(Offset.Zero) }
                 Image(image.asImageBitmap(), spec.kind.title(), Modifier.fillMaxWidth().heightIn(max = 360.dp)
@@ -158,7 +176,7 @@ internal fun MediaPreview(file: File, spec: MediaSpec, playVoice: Boolean = fals
                     }.graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y))
             }
         }
-        MediaKind.Video -> {
+        MediaKind.Video -> if (spec.extra.gif) GifPlayer(file, Modifier.fillMaxWidth().height(220.dp)) { failed = true } else {
             var player by remember { mutableStateOf<VideoView?>(null) }
             AndroidView(modifier = Modifier.fillMaxWidth().height(220.dp), factory = { context ->
                 VideoView(context).also { view ->
@@ -170,89 +188,18 @@ internal fun MediaPreview(file: File, spec: MediaSpec, playVoice: Boolean = fals
                 }
             }, onRelease = { it.stopPlayback() })
             LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { player?.pause() }
-            TextButton({ player?.let { if (it.isPlaying) it.pause() else it.start() } }) {
+            TextButton({ player?.let { if (it.isPlaying) it.pause() else it.start() } }, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.media_toggle))
             }
         }
-        MediaKind.Audio, MediaKind.Voice -> VoicePlayer(file, playVoice, onPlayed) { failed = true }
+        MediaKind.Audio, MediaKind.Voice -> {
+            val context = LocalContext.current
+            val playback by VoicePlayback.state.collectAsStateWithLifecycle()
+            DisposableEffect(file) { onDispose { if (VoicePlayback.state.value?.key == file.path) VoicePlayback.stop() } }
+            VoiceTile(spec, DownloadState.Ready, false, playback?.takeIf { it.key == file.path },
+                onPlay = { VoicePlayback.toggle(context, file.path, spec.seconds, file) { failed = true } }, {}, {})
+        }
         MediaKind.Document -> Text(spec.mime.ifBlank { "application/octet-stream" }, maxLines = 2)
-    }
-}
-
-@Composable
-private fun VoicePlayer(file: File, playVoice: Boolean, onPlayed: () -> Unit, onError: () -> Unit) {
-    val player = remember(file) { MediaPlayer() }
-    var duration by remember { mutableIntStateOf(0) }
-    var position by remember { mutableIntStateOf(0) }
-    var playing by remember { mutableStateOf(false) }
-    var speed by androidx.compose.runtime.saveable.rememberSaveable { mutableFloatStateOf(1f) }
-    // Setting a speed also starts a paused player, so only ever touch one that is playing.
-    fun applySpeed() {
-        if (speed != 1f || player.playbackParams.speed != 1f)
-            runCatching { player.playbackParams = player.playbackParams.setSpeed(speed) }
-    }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var startOnReady by remember(file) { mutableStateOf(playVoice) }
-    DisposableEffect(player) {
-        player.setOnPreparedListener {
-            if (it.duration > 0) {
-                duration = it.duration
-                if (startOnReady && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                    try {
-                        it.start()
-                        applySpeed()
-                        playing = true
-                        onPlayed()
-                    } catch (_: IllegalStateException) { onError() }
-                }
-            } else onError()
-        }
-        player.setOnCompletionListener { playing = false; position = 0; it.seekTo(0) }
-        player.setOnErrorListener { _, _, _ -> onError(); true }
-        try {
-            player.setDataSource(file.path)
-            player.prepareAsync()
-        } catch (_: Exception) { onError() }
-        onDispose { player.release() }
-    }
-    fun pause() {
-        if (playing) {
-            playing = false
-            runCatching { player.pause() }.onFailure { onError() }
-        }
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { startOnReady = false; pause() }
-    LaunchedEffect(playing) {
-        while (playing) {
-            position = runCatching { player.currentPosition }.getOrDefault(0)
-            delay(250)
-        }
-    }
-    Column {
-        Slider(position.toFloat(), {
-            position = it.toInt()
-            runCatching { player.seekTo(position) }.onFailure { onError() }
-        },
-            enabled = duration > 0, valueRange = 0f..duration.coerceAtLeast(1).toFloat())
-        val speedLabel = stringResource(R.string.voice_speed)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button({
-            if (playing) pause() else try {
-                player.start()
-                applySpeed()
-                playing = true
-                onPlayed()
-            } catch (_: Exception) { onError() }
-        }, enabled = duration > 0) {
-            Text(stringResource(if (playing) R.string.media_pause else R.string.media_play) + " · " + mediaTime(position / 1000))
-        }
-        FilledTonalButton({
-            speed = when (speed) { 1f -> 1.5f; 1.5f -> 2f; else -> 1f }
-            if (playing) applySpeed()
-        }, Modifier.semantics { contentDescription = speedLabel }) {
-            Text(if (speed == 1.5f) "1.5×" else "${speed.toInt()}×")
-        }
-        }
     }
 }
 

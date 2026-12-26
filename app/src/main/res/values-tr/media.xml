@@ -10,7 +10,6 @@
     <string name="media_queue_error">Ek sıraya alınamadı. Depolama alanını ve hesap erişimini kontrol edin.</string>
     <string name="media_fetch_error">Dosya kullanılamıyor. Bağlantıyı ve boş alanı kontrol edin.</string>
     <string name="media_preview_error">Bu biçim bu cihazda önizlenemiyor.</string>
-    <string name="media_stop">Durdur</string>
     <string name="media_play">Oynat</string>
     <string name="media_pause">Duraklat</string>
     <string name="media_toggle">Oynat / Duraklat</string>

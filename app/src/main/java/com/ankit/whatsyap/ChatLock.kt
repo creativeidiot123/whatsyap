@@ -37,6 +37,6 @@ internal fun LockGate(modifier: Modifier = Modifier, unlocked: () -> Unit) {
                 ?.createConfirmDeviceCredentialIntent(title, prompt)
             if (intent != null) check.launch(intent)
             else Toast.makeText(context, R.string.locked_no_screen_lock, Toast.LENGTH_LONG).show()
-        }) { Text(title) }
+        }, shapes = ButtonDefaults.shapes()) { Text(title) }
     }
 }

@@ -1,9 +1,8 @@
 package com.ankit.whatsyap
 
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -39,7 +38,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Swipe a message toward the middle of the screen to reply: the row follows the finger with
- * some resistance, a light tick plays when it's far enough, and it glides back without bouncing.
+ * some resistance, a light tick plays when it's far enough, and it springs back.
  *
  * Mirrored for right-to-left languages. The drag only updates drawing, not the message itself,
  * so dragging stays smooth on slow phones.
@@ -55,6 +54,7 @@ fun SwipeToReplyBox(
     val latestReply by rememberUpdatedState(onReply)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    val back = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
     val density = LocalDensity.current
     val thresholdPx = with(density) { SWIPE_REPLY_THRESHOLD_DP.dp.toPx() }
     val maxDragPx = with(density) { SWIPE_REPLY_MAX_DP.dp.toPx() }
@@ -72,7 +72,7 @@ fun SwipeToReplyBox(
                 fun reset() {
                     if (!isSwiping) return
                     returning = scope.launch {
-                        animate(offsetX, 0f, animationSpec = SwipeReplySnapBack) { value, _ ->
+                        animate(offsetX, 0f, animationSpec = back) { value, _ ->
                             offsetX = value
                         }
                         isSwiping = false
@@ -139,12 +139,6 @@ internal const val SWIPE_REPLY_MAX_DP = 78
 
 /** The row moves a bit slower than the finger. */
 internal const val SWIPE_REPLY_RESISTANCE = 0.55f
-
-/** Glide back with no bounce. */
-private val SwipeReplySnapBack = spring<Float>(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessMedium
-)
 
 /** Next row offset (always >= 0, in the "forward" direction) after the finger moved [forwardDragPx]. */
 internal fun swipeReplyNextOffset(currentPx: Float, forwardDragPx: Float, maxPx: Float): Float =

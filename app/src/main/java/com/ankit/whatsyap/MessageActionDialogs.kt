@@ -45,12 +45,12 @@ internal fun EditMessageDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { onSave(trimmed) }, enabled = changed && !saving) {
+            TextButton(onClick = { onSave(trimmed) }, shapes = ButtonDefaults.shapes(), enabled = changed && !saving) {
                 Text(stringResource(R.string.message_edit_save))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !saving) {
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes(), enabled = !saving) {
                 Text(stringResource(android.R.string.cancel))
             }
         },
@@ -77,17 +77,17 @@ internal fun DeleteMessageDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (canDeleteForEveryone) {
-                    OutlinedButton(onClick = onDeleteForEveryone, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = onDeleteForEveryone, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.message_delete_for_everyone), color = scheme.error)
                     }
                 }
-                OutlinedButton(onClick = onDeleteForMe, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onDeleteForMe, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.message_delete_for_me), color = scheme.error)
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(android.R.string.cancel))
             }
         },
@@ -141,7 +141,7 @@ internal fun MessageInfoDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.common_ok))
             }
         },
@@ -158,19 +158,23 @@ private fun InfoField(label: String, value: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ForwardChatSheet(
-    accountState: AccountState,
+internal fun ChatPickerSheet(
+    title: Int,
+    states: List<AccountState>,
+    limit: ForwardLimit,
     onSelect: (List<ThreadKey>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val search = rememberTextFieldState()
     val term = search.text.toString().trim()
-    var selection by remember(accountState.account.id) { mutableStateOf<List<ThreadKey>>(emptyList()) }
-    val available = remember(accountState) {
-        inbox(listOf(accountState), accountState.account.id).filterNot { accountState.readOnly(it.chat.id) }
+    var selection by remember { mutableStateOf<List<ThreadKey>>(emptyList()) }
+    val available = remember(states) {
+        states.flatMap { state -> inbox(listOf(state), state.account.id).filterNot { state.readOnly(it.chat.id) } }
+            .sortedByDescending { it.chat.updated }
     }
     val availableKeys = remember(available) { available.mapTo(hashSetOf()) { it.key } }
     val picked = remember(selection, availableKeys) { selection.filter(availableKeys::contains) }
+    val groups = remember(available, picked) { available.count { it.chat.groupChat && it.key in picked } }
     val targets = remember(available, term) {
         if (term.isEmpty()) available else available.filter { it.contacts.matchesQuery(it.chat, term) }
     }
@@ -182,20 +186,26 @@ internal fun ForwardChatSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    stringResource(R.string.message_forward_title),
+                    stringResource(title),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.headlineSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (picked.isNotEmpty()) {
-                    FilledTonalButton(onClick = { onSelect(picked) }) {
+                    FilledTonalButton(onClick = { onSelect(picked) }, shapes = ButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Rounded.Send, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.message_forward_send_count, picked.size))
                     }
                 }
             }
+            val rule = when {
+                limit.chats == 1 || picked.size >= limit.chats -> pluralStringResource(R.plurals.pick_limit, limit.chats, limit.chats)
+                limit.groups < limit.chats -> stringResource(R.string.forward_one_group)
+                else -> null
+            }
+            if (rule != null) Text(rule, Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.bodySmall, color = colors.primary)
             OutlinedTextField(
                 state = search,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -213,10 +223,12 @@ internal fun ForwardChatSheet(
                         )
                     }
                 }
-                items(targets, key = { it.chat.id }) { row ->
-                    val chosen = row.key in selection
+                items(targets, key = { it.account.id + "/" + it.chat.id }) { row ->
+                    val chosen = row.key in picked
+                    val room = chosen || limit.allows(picked.size + 1, groups + if (row.chat.groupChat) 1 else 0)
                     ListItem(
                         content = { Text(row.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = if (states.size > 1) ({ Text(row.account.label) }) else null,
                         leadingContent = {
                             Avatar(
                                 if (row.chat.groupChat) row.chat.id else row.contacts.canonicalKey(row.chat.id),
@@ -225,12 +237,12 @@ internal fun ForwardChatSheet(
                             )
                         },
                         trailingContent = {
-                            Checkbox(checked = chosen, onCheckedChange = null)
+                            Checkbox(checked = chosen, onCheckedChange = null, enabled = room)
                         },
                         colors = ListItemDefaults.colors(
                             containerColor = if (chosen) colors.primaryContainer.copy(alpha = 0.35f) else androidx.compose.ui.graphics.Color.Transparent,
                         ),
-                        modifier = Modifier.clickable {
+                        modifier = Modifier.clickable(enabled = room) {
                             selection = if (chosen) picked - row.key else picked + row.key
                         },
                     )

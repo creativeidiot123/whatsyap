@@ -27,7 +27,7 @@ internal fun NotificationAccess() {
     val context = LocalContext.current
     var granted by remember { mutableStateOf(context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-    if (!granted) TextButton({ request.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
+    if (!granted) TextButton({ request.launch(Manifest.permission.POST_NOTIFICATIONS) }, shapes = ButtonDefaults.shapes()) {
         Text(stringResource(R.string.enable_alerts))
     }
 }

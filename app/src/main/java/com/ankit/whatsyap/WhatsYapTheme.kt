@@ -1,5 +1,6 @@
 package com.ankit.whatsyap
 
+import androidx.compose.material3.MotionScheme
 import android.app.Activity
 import android.content.Context
 import android.os.Build
@@ -283,9 +284,7 @@ fun WhatsYapTheme(
     ) {
         MaterialExpressiveTheme(
             colorScheme = m3Scheme,
-            // No bounce anywhere: moves and shape changes glide onto their target and stop.
-            // The system's animation scale still applies.
-            motionScheme = WhatsYapMotionScheme,
+            motionScheme = MotionScheme.expressive(),
             shapes = expressiveShapes,
             typography = typography
         ) {

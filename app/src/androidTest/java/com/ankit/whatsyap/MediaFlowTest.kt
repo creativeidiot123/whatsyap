@@ -157,14 +157,23 @@ class MediaFlowTest {
                         val received = messages.find { !it.mine }
                         if (received == null) {
                             val actions = rememberMediaComposer(account, chat, ContactBook.Empty, null, null, {}, { recording.add(it) }) { writer }
-                            Button(onClick = actions.record) { Text("Record fixture") }
+                            androidx.compose.foundation.layout.Column {
+                                if (actions.voice.mode != VoiceRecorder.Mode.Idle) VoiceBar(actions.voice, remember { HoldDrag() })
+                                Button(onClick = { actions.voice.start(held = false) }) { Text("Record fixture") }
+                                Button(onClick = { actions.voice.send() }) { Text("Send fixture") }
+                            }
                         } else MediaTile(account.id, received, {}, {}, {}) { writer }
                     }
                 }
             }
             click("Record fixture")
-            click(app.getString(R.string.media_stop))
-            click(app.getString(R.string.send_as, account.label))
+            click(app.getString(R.string.media_pause))
+            // Leaving asks first, and keeping it goes on with the same recording.
+            instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+            click(app.getString(R.string.voice_keep))
+            click(app.getString(R.string.voice_resume))
+            delay(2500)
+            click("Send fixture")
             val outgoing = withTimeout(10_000) { store.nextPending(media = true).filterNotNull().first() }
             assertEquals(listOf(true, false), recording)
             val note = requireNotNull(outgoing.media)
@@ -173,12 +182,12 @@ class MediaFlowTest {
             val incoming = outgoing.copy(id = "incoming", author = "42@lid", delivery = Delivery.Incoming,
                 media = note.copy(ticket = byteArrayOf(1).base64()))
             store.receive(listOf(ChatEvent.Received(incoming, chat.title, true)), SystemClock.now())
-            click(app.getString(R.string.storage_download))
+            click(app.getString(R.string.media_play))
             click(app.getString(android.R.string.cancel))
             withTimeout(5000) { cancelled.await() }
             assertFalse(played.isCompleted)
             assertFalse(files.file(incoming).exists())
-            click(app.getString(R.string.storage_download))
+            click(app.getString(R.string.media_play))
             assertEquals("123@g.us/42@lid/incoming", withTimeout(5000) { played.await() })
             assertEquals(note.size, files.file(incoming).length())
         } finally {

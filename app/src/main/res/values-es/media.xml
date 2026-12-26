@@ -10,7 +10,6 @@
     <string name="media_queue_error">No se pudo poner el archivo en cola. Comprueba el espacio y el acceso a la cuenta.</string>
     <string name="media_fetch_error">Archivo no disponible. Comprueba la conexión y el espacio libre.</string>
     <string name="media_preview_error">Este dispositivo no puede mostrar una vista previa de este formato.</string>
-    <string name="media_stop">Detener</string>
     <string name="media_play">Reproducir</string>
     <string name="media_pause">Pausar</string>
     <string name="media_toggle">Reproducir / Pausar</string>

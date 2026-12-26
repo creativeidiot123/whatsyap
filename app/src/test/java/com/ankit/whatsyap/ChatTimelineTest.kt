@@ -34,11 +34,10 @@ class ChatTimelineTest {
         assertTrue(later.groupsWith(second, ZoneId.of("Europe/Berlin")))
     }
 
-    @Test fun unreadPositionAndJumpButtonRespectTheReadingWindow() {
-        assertEquals(-480, unreadLineStartOffset(600, 20, 100))
-        assertEquals(0, unreadLineStartOffset(100, 20, 100))
-        assertFalse(isFarFromNewestMessages(2, 300, 600))
-        assertTrue(isFarFromNewestMessages(2, 301, 600))
-        assertTrue(isFarFromNewestMessages(3, 0, 600))
+    @Test fun theJumpButtonShowsOnlyAwayFromTheNewestMessages() {
+        assertFalse(isFarFromNewestMessages(2, 180, 600, 60))
+        assertTrue(isFarFromNewestMessages(2, 181, 600, 60))
+        assertFalse(isFarFromNewestMessages(5, 0, 600, 60))
+        assertTrue(isFarFromNewestMessages(5, 1, 600, 60))
     }
 }

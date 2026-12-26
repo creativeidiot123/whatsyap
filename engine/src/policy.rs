@@ -6,11 +6,17 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use whatsapp_rust::ConnectAdmission;
 use whatsapp_rust::pair_code::PairCodeRejection;
 use whatsapp_rust::types::events::{ConnectFailure, ConnectFailureReason, Event, EventHandler};
+use whatsapp_rust::wacore::types::message::MessageSource;
 use whatsapp_rust::wacore::types::presence::{ChatActivity, PresenceStatus};
+use whatsapp_rust::wacore_binary::JidExt;
+use whatsapp_rust::{Interception, OwnedNodeRef};
 
 pub(crate) fn now() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
+    millis(SystemTime::now())
+}
+
+fn millis(time: SystemTime) -> i64 {
+    time.duration_since(UNIX_EPOCH)
         .ok()
         .and_then(|d| d.as_millis().try_into().ok())
         .unwrap_or(0)
@@ -30,9 +36,6 @@ pub struct Policy {
 
 /// The saved deadline: 0 when none, `i64::MAX` when the session must never reconnect.
 pub(crate) fn read(file: &Path) -> Result<i64, ()> {
-    if file.with_extension("tmp").try_exists().map_err(|_| ())? {
-        return Err(());
-    }
     let until = match fs::read_to_string(file) {
         Ok(raw) => raw.parse::<i64>().map_err(|_| ())?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
@@ -41,7 +44,33 @@ pub(crate) fn read(file: &Path) -> Result<i64, ()> {
     if until < 0 {
         return Err(());
     }
-    Ok(until)
+    Ok(until.max(unfinished(&file.with_extension("tmp"))?))
+}
+
+/// The deadline in a save that never finished, because storage was full or the app died.
+/// A text that was cut short can't say how long, so it counts as an unknown ban from then on.
+fn unfinished(temp: &Path) -> Result<i64, ()> {
+    let written = match fs::metadata(temp) {
+        Ok(meta) => millis(meta.modified().map_err(|_| ())?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(_) => return Err(()),
+    };
+    let raw = fs::read(temp).map_err(|_| ())?;
+    let text = String::from_utf8_lossy(&raw);
+    let permanent = i64::MAX.to_string();
+    if text == permanent {
+        return Ok(i64::MAX);
+    }
+    // A deadline is never earlier than its save, but the start of one is.
+    if let Ok(until) = text.parse::<i64>()
+        && until >= written
+        && !permanent.starts_with(&*text)
+    {
+        return Ok(until);
+    }
+    // The clock may have been set back since.
+    let wait = i64::try_from(UNKNOWN_BAN.as_millis()).map_err(|_| ())?;
+    Ok(written.min(now()).saturating_add(wait))
 }
 
 impl Policy {
@@ -124,6 +153,34 @@ impl ConnectAdmission for Policy {
 
 pub struct Events(pub Arc<Policy>);
 
+/// The chat, and on a second line who is typing when it is a group.
+fn typing_payload(source: &MessageSource) -> String {
+    let chat = source.chat.to_non_ad_string();
+    if source.is_group {
+        format!("{chat}\n{}", source.sender.to_non_ad_string())
+    } else {
+        chat
+    }
+}
+
+/// How many people in a group are online. The engine's presence event leaves the number out.
+/// WhatsApp sends none when we may not know it, which counts as zero.
+pub(crate) fn online_count(sink: &dyn Sink, stanza: &OwnedNodeRef) -> Interception {
+    let node = stanza.get();
+    let group = node
+        .get_attr("from")
+        .and_then(|from| from.to_jid())
+        .filter(|from| stanza.tag() == "presence" && from.is_group());
+    if let Some(group) = group {
+        let count = node
+            .get_attr("count")
+            .and_then(|count| count.as_str().parse::<u32>().ok())
+            .unwrap_or(0);
+        sink.state(25, i64::from(count), &group.to_non_ad_string());
+    }
+    Interception::Pass
+}
+
 impl EventHandler for Events {
     fn handle_event(&self, event: Arc<Event>) {
         let policy = &self.0;
@@ -195,7 +252,7 @@ impl EventHandler for Events {
                     policy.sink.state(14, 0, "");
                 }
             }
-            Event::Presence(p) => policy.sink.state(
+            Event::Presence(p) if !p.from.is_group() => policy.sink.state(
                 if p.status == PresenceStatus::Available {
                     21
                 } else {
@@ -211,9 +268,7 @@ impl EventHandler for Events {
                     ChatActivity::RecordingAudio => 23,
                     _ => 24,
                 };
-                policy
-                    .sink
-                    .state(code, 0, &p.source.chat.to_non_ad_string());
+                policy.sink.state(code, 0, &typing_payload(&p.source));
             }
             Event::Connected(_) => policy.sink.state(3, 0, ""),
             // Pairing normally hands off to a new connection. Only a terminal

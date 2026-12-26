@@ -12,6 +12,8 @@ import java.io.ByteArrayOutputStream
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -43,6 +45,12 @@ class HomeNavigationTest {
         withTimeoutOrNull(5_000) { while (display.rotation != android.view.Surface.ROTATION_0) delay(50) }
             ?: error("The screen did not turn upright")
         automation.waitForIdle(500, 5_000)
+    }
+
+    /** Turning the phone replaces the activity. One that stays open would answer the next test as well. */
+    private fun closeApp() = instrumentation.runOnMainSync {
+        val open = ActivityLifecycleMonitorRegistry.getInstance()
+        for (stage in Stage.entries) if (stage != Stage.DESTROYED) open.getActivitiesInStage(stage).toList().forEach { it.finish() }
     }
 
     private suspend fun awaitLabel(resource: Int, landscape: Boolean = false, click: Boolean = false) {
@@ -87,7 +95,8 @@ class HomeNavigationTest {
                     val scope = rememberCoroutineScope()
                     val settings = remember { AccountSettings(scope) { session } }
                     MaterialTheme {
-                        ProfilePage(listOf(AccountState(account, true, emptyList())), null, {}, {}, {}, settings, true)
+                        ProfilePage(listOf(AccountState(account, true, emptyList())), null, {}, {}, AppPrefs(),
+                            PrefChanges({}, {}, {}, {}), {}, {}, settings, true)
                     }
                 }
             }
@@ -112,18 +121,20 @@ class HomeNavigationTest {
             startUpright()
             instrumentation.startActivitySync(Intent(app, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            awaitLabel(R.string.nav_you, click = true)
-            automation.waitForIdle(500, 5000)
-            awaitLabel(R.string.nav_you)
             awaitLabel(R.string.home_menu, click = true)
             awaitLabel(R.string.nav_settings, click = true)
             awaitLabel(R.string.settings_appearance)
             assertTrue(automation.setRotation(UiAutomation.ROTATION_FREEZE_90))
             awaitLabel(R.string.settings_appearance, landscape = true)
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-            awaitLabel(R.string.nav_you, landscape = true)
-            assertTrue(find(checkNotNull(automation.rootInActiveWindow), app.getString(R.string.settings_appearance)) == null)
+            awaitLabel(R.string.nav_chats, landscape = true)
+            // The chats are there while Settings still slides away.
+            fun settings() = automation.rootInActiveWindow?.let { find(it, app.getString(R.string.settings_appearance)) }
+            repeat(20) { if (settings() != null) delay(100) }
+            assertTrue(settings() == null)
         } finally {
+            startUpright() // Otherwise the next test would start sideways.
+            closeApp()
             automation.setRotation(UiAutomation.ROTATION_UNFREEZE)
         }
     }

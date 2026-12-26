@@ -1,11 +1,8 @@
 package com.ankit.whatsyap
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -14,10 +11,9 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DataUsage
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Settings
@@ -29,20 +25,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-private const val STATUS_SHOWN_MS = 5_000
-private const val STATUS_GRID_COLUMNS = 2
+/** Two cards on a phone and in the narrowest pane, more where they fit. */
+private val STATUS_CARD_WIDTH = 124.dp
 private const val STATUS_GRID_CARD_ASPECT = 0.68f
 private const val MAX_STATUS_SEGMENTS = 12
 private val StatusCardShape = RoundedCornerShape(WhatsYapRadius.XXLarge)
@@ -59,15 +53,23 @@ internal fun StatusThread.previewStatus(): Status? = items.getOrNull(startIndex)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun UpdatesPage(
+internal fun UpdatesPage(
     threads: List<StatusThread>,
     showAccount: Boolean,
+    accounts: List<AccountState>,
+    visible: Boolean,
+    posts: StatusPosts,
+    channels: Channels,
     picker: () -> Unit,
     settings: () -> Unit = {},
     storage: () -> Unit = {},
     open: (StatusThread) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val own = accounts.filter { it.account.live }
+    val online = own.filter { it.online }.map { it.account.id }
+    val followed by channels.followed.collectAsStateWithLifecycle()
+    LaunchedEffect(visible, online) { if (visible) channels.refresh(online) }
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)) {
@@ -107,13 +109,16 @@ fun UpdatesPage(
             Text(stringResource(R.string.updates), style = MaterialTheme.typography.displaySmallEmphasized)
         }
         LazyVerticalGrid(
-            columns = GridCells.Fixed(STATUS_GRID_COLUMNS),
+            columns = GridCells.Adaptive(STATUS_CARD_WIDTH),
             modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
                 .background(scheme.surface),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 110.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            items(own, key = { "own/" + it.account.id }, span = { GridItemSpan(maxLineSpan) }, contentType = { "own" }) { state ->
+                OwnStatusCard(state, showAccount, posts) { open(it) }
+            }
             if (threads.isEmpty()) {
                 item(key = "empty", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
                     Text(
@@ -125,11 +130,59 @@ fun UpdatesPage(
             } else {
                 // Threads arrive sorted unseen-first, newest-first from statusThreads().
                 items(threads, key = { it.account.id + "/" + it.author }, contentType = { "status_card" }) { thread ->
-                    StatusPreviewCard(thread, showAccount, Modifier.animateItem()) { open(thread) }
+                    StatusPreviewCard(thread, showAccount, movingCell()) { open(thread) }
+                }
+            }
+            if (own.isNotEmpty()) {
+                item(key = "channels", span = { GridItemSpan(maxLineSpan) }, contentType = "heading") { ChannelsHeading(own.map { it.account }, channels) }
+                val shown = own.flatMap { state -> followed[state.account.id].orEmpty().map { state.account to it } }
+                items(shown, key = { (account, channel) -> account.id + "/" + channel.id }, span = { GridItemSpan(maxLineSpan) }, contentType = { "channel" }) { (account, channel) ->
+                    ChannelRow(channel, account.label.takeIf { showAccount }) { channels.show(channel) }
+                }
+                if (shown.isEmpty()) item(key = "no-channels", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                    Text(stringResource(if (online.isEmpty()) R.string.channels_offline else R.string.channels_none), Modifier.padding(horizontal = 8.dp), color = scheme.onSurfaceVariant)
                 }
             }
         }
     }
+}
+
+/** Our own updates, and the ways to post another. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OwnStatusCard(state: AccountState, showAccount: Boolean, posts: StatusPosts, open: (StatusThread) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val account = state.account
+    val thread = remember(state.statuses) { ownThread(state) }
+    var writing by rememberSaveable(account.id) { mutableStateOf(false) }
+    var picked by rememberSaveable(account.id) { mutableStateOf<android.net.Uri?>(null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { picked = it }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(WhatsYapRadius.SheetIncreased)).background(scheme.primaryContainer)
+            .then(if (thread != null) Modifier.clickable(role = Role.Button) { open(thread) } else Modifier).padding(16.dp),
+        Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.status_mine) + if (showAccount) " · " + account.label else "", color = scheme.onPrimaryContainer,
+                style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val latest = thread?.items?.last()
+            Text(when {
+                thread == null || latest == null -> stringResource(R.string.status_none)
+                latest.delivery == Delivery.Failed -> stringResource(R.string.status_failed_short)
+                latest.delivery == Delivery.Pending -> stringResource(R.string.status_posting)
+                latest.delivery == Delivery.Unconfirmed -> stringResource(R.string.status_unsure)
+                else -> {
+                    val views = thread.items.flatMap { statusViewers(it.viewers) }.distinctBy { it.who }.size
+                    pluralStringResource(R.plurals.status_views, views, views) + " · " + clock(thread.latest)
+                }
+            }, color = scheme.onPrimaryContainer.copy(alpha = .8f), style = MaterialTheme.typography.bodyMedium)
+        }
+        FilledTonalIconButton({ optionalWork("photo picker") { pick.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } },
+            modifier = Modifier.size(48.dp), shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.PhotoLibrary, stringResource(R.string.status_add_media)) }
+        FilledIconButton({ writing = true }, modifier = Modifier.size(48.dp), shapes = IconButtonDefaults.shapes()) { Icon(Icons.Rounded.Edit, stringResource(R.string.status_add_text)) }
+    }
+    if (writing) TextStatusComposer(account, posts) { writing = false }
+    picked?.let { MediaStatusComposer(account, it, posts) { picked = null } }
 }
 
 @Composable
@@ -154,6 +207,7 @@ private fun StatusPreviewCard(thread: StatusThread, showAccount: Boolean, modifi
             .clickable(role = Role.Button, onClick = open)
             .semantics(mergeDescendants = true) { if (news != null) stateDescription = news }
     ) {
+        preview?.media?.let { MediaThumbnail(it, Modifier.fillMaxSize(), androidx.compose.ui.layout.ContentScale.Crop) }
         val text = preview?.text.orEmpty()
         if (text.isNotBlank()) {
             Text(
@@ -258,103 +312,5 @@ private fun StatusCardSegments(items: List<Status>, modifier: Modifier = Modifie
                     .background(Color.White.copy(alpha = if (item.seen) 0.4f else 0.95f))
             )
         }
-    }
-}
-
-// Shows one person's updates in order. Tap the end side for next, the start side for previous,
-// and hold to pause. Each update is marked seen when it appears.
-@Composable
-fun StatusViewer(
-    thread: StatusThread,
-    showAccount: Boolean,
-    see: (Status) -> Unit,
-    muteAuthor: (() -> Unit)? = null,
-    close: () -> Unit,
-) {
-    val items = thread.items
-    var index by rememberSaveable(thread.key) { mutableIntStateOf(thread.startIndex) }
-    val current = items.getOrNull(index)
-    // An update can expire or be deleted while open.
-    if (current == null) {
-        LaunchedEffect(Unit) { close() }
-        return
-    }
-    val progress = remember(current.id) { Animatable(0f) }
-    var held by remember { mutableStateOf(false) }
-    var menu by remember { mutableStateOf(false) }
-    val clipboard = androidx.compose.ui.platform.LocalContext.current
-        .getSystemService(android.content.ClipboardManager::class.java)
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    fun step(forward: Boolean) {
-        when {
-            forward && index < items.lastIndex -> index++
-            forward -> close()
-            index > 0 -> index--
-        }
-    }
-    LaunchedEffect(current.id) { if (!current.seen) see(current) }
-    LaunchedEffect(current.id, held, menu) {
-        if (held || menu) return@LaunchedEffect
-        val left = ((1f - progress.value) * STATUS_SHOWN_MS).toInt()
-        progress.animateTo(1f, tween(left, easing = LinearEasing))
-        step(forward = true)
-    }
-    BackHandler(onBack = close)
-    val background = Color(current.background)
-    val content = background.contrastingContentColor()
-    Box(Modifier.fillMaxSize().background(background).pointerInput(items.size, rtl) {
-        detectTapGestures(
-            onPress = { held = true; tryAwaitRelease(); held = false },
-            onTap = { offset -> step(forward = (offset.x > size.width / 3) != rtl) },
-        )
-    }.safeDrawingPadding()) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                items.forEachIndexed { i, item ->
-                    val filled = when { i < index -> 1f; i == index -> progress.value; else -> 0f }
-                    LinearProgressIndicator({ filled }, Modifier.weight(1f).height(3.dp), color = content,
-                        trackColor = content.copy(alpha = .35f), gapSize = 0.dp, drawStopIndicator = {})
-                }
-            }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(close) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.close), tint = content)
-                }
-                Avatar(thread.avatarKey, 36, accountId = thread.account.id)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(thread.displayAuthor, color = content, style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(clock(current.time) + if (showAccount) " · " + thread.account.label else "",
-                        color = content.copy(alpha = .8f), style = MaterialTheme.typography.bodySmall)
-                }
-                Box {
-                    IconButton({ menu = true }) {
-                        Icon(Icons.Rounded.MoreVert, stringResource(R.string.home_menu), tint = content)
-                    }
-                    DropdownMenu(menu, { menu = false }) {
-                        if (current.text.isNotBlank()) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.status_copy_text)) },
-                                onClick = {
-                                    clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("WhatsYap", current.text))
-                                    menu = false
-                                },
-                                leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) },
-                            )
-                        }
-                        if (muteAuthor != null) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.status_mute_author)) },
-                                onClick = { menu = false; muteAuthor() },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.VolumeOff, null) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        Text(current.text, Modifier.align(Alignment.Center).padding(32.dp), color = content,
-            style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
     }
 }

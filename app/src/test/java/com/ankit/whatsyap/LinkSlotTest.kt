@@ -42,6 +42,10 @@ class LinkSlotTest {
         val presence = mutableListOf<Int>()
         override suspend fun network(action: Int): Boolean { presence.add(action); return true }
         override suspend fun signal(chat: String, action: ChatAction, sender: String, ids: String) = true
+        val stopped = mutableListOf<String>()
+        override val followed = FollowedChats(wait = 0, pause = 0) { chat, action ->
+            if (action == ChatAction.Unsubscribe && state.value == WebState.Online) stopped.add(chat) else action == ChatAction.Subscribe
+        }
         override suspend fun alias(chat: String): String? = null
         override suspend fun setting(key: String, value: String, photo: ByteArray): String? = null
         override suspend fun unlink(): Shutdown { logouts++; return Shutdown.LocalOnly }
@@ -124,6 +128,21 @@ class LinkSlotTest {
         withTimeout(5000) { while (web.presence.size < 2) delay(10) }
         observer.cancelAndJoin()
         assertEquals(listOf(1, 1), web.presence)
+    }
+
+    @Test fun aChatClosedOfflineIsLetGoOnceWeAreBackEvenInTheBackground() = runBlocking {
+        val web = Fake(0)
+        web.followed.follow("5@g.us")
+        web.followed.leave("5@g.us") { true }
+        assertEquals(setOf("5@g.us"), web.followed.waiting)
+        val observer = launch { WebHost(app, this).observe(web, AccountWriter(Account(web.accountId, "Test"), web.store, SystemClock, web)) }
+        yield()
+        assertTrue(web.stopped.isEmpty())
+        web.callbacks.update(3, 0, "")
+        withTimeout(5000) { while (web.stopped.isEmpty()) delay(10) }
+        observer.cancelAndJoin()
+        assertEquals(listOf("5@g.us"), web.stopped)
+        assertTrue(web.presence.isEmpty())
     }
 
     @Test fun awayWaitsAndAQuickReturnSendsNothing() = runBlocking {

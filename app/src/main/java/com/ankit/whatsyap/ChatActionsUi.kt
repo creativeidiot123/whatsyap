@@ -16,7 +16,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 private const val EIGHT_HOURS_MS = 8L * 60 * 60 * 1000
@@ -62,31 +61,24 @@ internal fun ChatSelectionBar(
         Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onClearSelection) {
+        IconButton(onClick = onClearSelection, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.chat_clear_selection))
         }
-        Text(
-            if (selectedRows.size == 1) stringResource(R.string.ui_chat_1_selected)
-            else stringResource(R.string.inbox_selected_count, selectedRows.size),
-            Modifier.weight(1f).padding(start = 8.dp),
-            fontSize = WhatsYapTextSize.Headline,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        IconButton(onClick = onPinToggle) {
+        SelectionCount(selectedRows.size, Modifier.weight(1f).padding(start = 8.dp))
+        IconButton(onClick = onPinToggle, shapes = IconButtonDefaults.shapes()) {
             Icon(
                 painterResource(R.drawable.ic_pin),
                 stringResource(if (anyUnpinned) R.string.chat_action_pin else R.string.chat_action_unpin),
             )
         }
-        IconButton(onClick = onMuteToggle) {
+        IconButton(onClick = onMuteToggle, shapes = IconButtonDefaults.shapes()) {
             Icon(
                 if (allMuted) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
                 stringResource(if (allMuted) R.string.chat_action_unmute else R.string.chat_action_mute),
             )
         }
         if (allowArchive) {
-            IconButton(onClick = onArchiveToggle) {
+            IconButton(onClick = onArchiveToggle, shapes = IconButtonDefaults.shapes()) {
                 Icon(
                     if (allArchived) Icons.Rounded.Unarchive else Icons.Rounded.Archive,
                     stringResource(if (allArchived) R.string.chat_action_unarchive else R.string.chat_action_archive),
@@ -94,7 +86,7 @@ internal fun ChatSelectionBar(
             }
         }
         Box {
-            IconButton(onClick = { overflow = true }) {
+            IconButton(onClick = { overflow = true }, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Rounded.MoreVert, stringResource(R.string.home_menu))
             }
             DropdownMenu(overflow, { overflow = false }) {
@@ -137,20 +129,23 @@ internal fun MuteDurationDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { onSelect(SystemClock.now() + EIGHT_HOURS_MS) },
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.chat_mute_8h)) }
                 OutlinedButton(
                     onClick = { onSelect(SystemClock.now() + ONE_WEEK_MS) },
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.chat_mute_1w)) }
                 OutlinedButton(
                     onClick = { onSelect(Long.MAX_VALUE) },
+                    shapes = ButtonDefaults.shapes(),
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(stringResource(R.string.chat_mute_always)) }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(android.R.string.cancel))
             }
         },
@@ -172,11 +167,11 @@ internal fun TimerDialog(current: Int, onSelect: (Int) -> Unit, onDismiss: () ->
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.timer_hint))
-                for ((seconds, label) in TIMERS) OutlinedButton({ onSelect(seconds) }, Modifier.fillMaxWidth(),
+                for ((seconds, label) in TIMERS) OutlinedButton({ onSelect(seconds) }, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth(),
                     enabled = seconds != current) { Text(stringResource(label)) }
             }
         },
-        confirmButton = { TextButton(onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+        confirmButton = { TextButton(onDismiss, shapes = ButtonDefaults.shapes()) { Text(stringResource(android.R.string.cancel)) } },
     )
 }
 
@@ -194,12 +189,12 @@ internal fun ConfirmChatDangerDialog(
         title = { Text(stringResource(titleRes)) },
         text = { Text(stringResource(bodyRes)) },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            TextButton(onClick = onConfirm, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(confirmRes), color = scheme.error)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(android.R.string.cancel))
             }
         },
@@ -230,10 +225,11 @@ internal fun ChatInfoSheet(
     onClearChat: () -> Unit,
     onDeleteChat: () -> Unit,
     onDismiss: () -> Unit,
+    activity: String? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     val muted = chat.isMutedNow()
-    PeerInfo(chat, state, history, onDismiss, message, jump, caller, media, viewMedia, openGroup,
+    PeerInfo(chat, state, history, onDismiss, message, jump, caller, media, viewMedia, openGroup, activity,
         actions = {
             ProfileActions(onCallVoice, onCallVideo, onSearch, onDismiss)
         },

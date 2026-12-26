@@ -41,6 +41,7 @@ data class AppPrefs(
     val haptics: Boolean = true,
     val showUnreadFilter: Boolean = false,
     val alertText: Boolean = true,
+    val quietClosedChats: Boolean = true,
 )
 
 @Composable
@@ -61,6 +62,7 @@ internal class AppPreferencesStore(context: Context) {
         haptics = prefs.getBoolean(KEY_HAPTICS, true),
         showUnreadFilter = prefs.getBoolean(KEY_SHOW_UNREAD, false),
         alertText = prefs.getBoolean(KEY_ALERT_TEXT, true),
+        quietClosedChats = prefs.getBoolean(KEY_QUIET_CLOSED, true),
     )
 
     fun setTheme(value: AppThemePreference) {
@@ -83,12 +85,27 @@ internal class AppPreferencesStore(context: Context) {
         _state.value = _state.value.copy(alertText = show)
     }
 
+    /** Whether closing a chat tells WhatsApp to stop saying who is online there. */
+    fun setQuietClosedChats(on: Boolean) {
+        prefs.edit().putBoolean(KEY_QUIET_CLOSED, on).apply()
+        _state.value = _state.value.copy(quietClosedChats = on)
+    }
+
+    /** Link previews are fetched by this phone, so an account can switch them off. */
+    fun previews(account: String) = !prefs.getBoolean(KEY_NO_PREVIEWS + account, false)
+    fun setPreviews(account: String, on: Boolean) = prefs.edit().putBoolean(KEY_NO_PREVIEWS + account, !on).apply()
+
     companion object {
         // Read by the alert worker, which has no screen and no model.
         fun alertText(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .getBoolean(KEY_ALERT_TEXT, true)
+        // Read a moment after a chat closed, when its screen may be gone.
+        fun quietClosedChats(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getBoolean(KEY_QUIET_CLOSED, true)
         private const val FILE = "whatsyap_prefs"
+        private const val KEY_QUIET_CLOSED = "quiet_closed_chats"
         private const val KEY_ALERT_TEXT = "alert_text"
+        private const val KEY_NO_PREVIEWS = "no_previews_"
         private const val KEY_THEME = "theme"
         private const val KEY_HAPTICS = "haptics"
         private const val KEY_SHOW_UNREAD = "show_unread_filter"
@@ -144,12 +161,12 @@ internal fun UnlinkAccountDialog(
         title = { Text(account.label) },
         text = { Text(stringResource(R.string.link_confirm)) },
         confirmButton = {
-            TextButton(onClick = onConfirm) {
+            TextButton(onClick = onConfirm, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.link_unlink), color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.account_cancel))
             }
         },
@@ -184,7 +201,7 @@ internal fun ThemePickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
                 Text(stringResource(R.string.close))
             }
         },

@@ -236,8 +236,8 @@ class ContactsTest {
         val book = ContactBook.Empty
         assertEquals("+15551234567", book.displaySender(pn))
         assertEquals("+15551234567", book.displayChatTitle(Chat(pn, pn)))
-        assertEquals("42", book.displaySender(lid))
-        assertEquals("42", book.displayChatTitle(Chat(lid, lid)))
+        assertEquals("~…42", book.displaySender(lid))
+        assertEquals("~…42", book.displayChatTitle(Chat(lid, lid)))
         // Non-JID sample authors remain unchanged.
         assertEquals("Grace Hopper", book.displaySender("Grace Hopper"))
         assertEquals("Ada Lovelace", book.displayChatTitle(Chat("ada", "Ada Lovelace")))
