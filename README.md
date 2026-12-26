@@ -1,87 +1,79 @@
 <div align="center">
 
-<br/>
-
-<img src="assets/whatsyap_logo.png" alt="WhatsYap logo" width="112" />
+<img src="assets/screenshots/banner.webp" alt="WhatsYap showing the Chats tab, the Communities tab, a chat and a group" width="100%" />
 
 # WhatsYap
 
-**A native Material 3 Android companion app for managing multiple WhatsApp accounts in one unified inbox.**
+**An unofficial WhatsApp client for Android with a Material 3 Expressive design, built to keep the risk of a ban low.**
 
-<br/>
+[![Latest release](https://img.shields.io/github/v/release/creativeidiot123/whatsyap?include_prereleases&style=for-the-badge&labelColor=0d1117&color=2BC46D)](https://github.com/creativeidiot123/whatsyap/releases)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&labelColor=0d1117)](#download)
+[![License](https://img.shields.io/github/license/creativeidiot123/whatsyap?style=for-the-badge&labelColor=0d1117&color=8957e5)](LICENSE)
 
-[![Latest Release](https://img.shields.io/github/v/release/creativeidiot123/Wupp?style=for-the-badge&labelColor=0d1117&color=2BC46D)](https://github.com/creativeidiot123/Wupp/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/creativeidiot123/Wupp/total?style=for-the-badge&labelColor=0d1117&color=1f6feb)](https://github.com/creativeidiot123/Wupp/releases)
-[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?style=for-the-badge&labelColor=0d1117)](https://github.com/creativeidiot123/Wupp/releases/latest)
-[![License](https://img.shields.io/github/license/creativeidiot123/Wupp?style=for-the-badge&labelColor=0d1117&color=8957e5)](LICENSE)
+[**Features**](#features) · [**What it won't do**](#what-it-wont-do) · [**Ban risk**](#ban-risk) · [**Download**](#download) · [**Build**](#build-it-yourself)
 
-<br/>
-
-[**Download**](#download) · [**Features**](#features) · [**Build**](#for-developers)
+<sub>The names, chats and groups in the pictures are made up.</sub>
 
 </div>
 
 > [!IMPORTANT]
-> **Keep official WhatsApp installed.** WhatsYap links as an unofficial companion device, not a replacement. You still need the official app to verify your account, handle calls, and keep linked sessions active.
+> **Keep WhatsApp installed on your phone.** WhatsYap links to your account as a linked device, like WhatsApp Web does. You need the official app to link it, to make calls and to keep your account active.
 
----
+WhatsYap aims to stay as close to WhatsApp as it can. It follows WhatsApp's own rules and limits, and changes how the app looks and feels.
 
-## <a id="features"></a>Features
+## Features
 
-- **Multi-Account Unified Inbox:** Link up to four accounts by QR code and read them in one timeline, with per-account labels, custom colors, and instant account filtering.
-- **Isolated Storage & Sessions:** Each linked account keeps its own Room database, protocol store, drafts, pending queue, and cooldown tracking.
-- **Material 3 Expressive UI:** Light and dark themes, adaptive two-pane layout on wide screens, collapsing headers, swipe-to-reply, pinned chats, communities, and view-only text Status updates.
-- **Private Media & Storage Controls:** Send and view photos, videos, voice notes, and documents with bounded caches, per-chat retention, Wi-Fi auto-download controls, and explicit copy exports.
-- **Honest Delivery & Privacy Behavior:** Normal read receipts, typing indicators, revocations, and disappearing-message expiry without hidden stealth overrides or scheduled-send automation.
+- **Up to four accounts in one inbox.** Each has its own color, and you can filter by account.
+- **Chats and groups.** Replies, reactions, mentions, polls, pinned and starred messages, disappearing messages, and who is typing or online.
+- **Communities and channels.** See a community's groups, join new ones, and follow or create channels.
+- **Voice notes.** Record, pause, play faster, or turn them into text on your phone (Android 13 and up).
+- **Photos, videos, stickers and GIFs.** Edit a photo before you send it, or make your own stickers.
+- **Status updates.** Post text, photos and videos, and see who viewed them.
+- **Material 3 Expressive.** Light and dark themes, smooth motion, and a two-pane layout on tablets and foldables.
+- **Six languages.** English, Arabic, Spanish, French, Italian and Turkish.
 
----
+## What it won't do
 
-## <a id="download"></a>Download
+We have no plans to add these:
 
-[![Download Latest APK](https://img.shields.io/badge/Download_APK-GitHub_Releases-2BC46D?style=for-the-badge&logo=github&logoColor=white)](https://github.com/creativeidiot123/Wupp/releases/latest)
+- **Calls inside the app.** The call buttons hand the call over to WhatsApp.
+- **Saving or reopening view-once messages.** You open those in WhatsApp.
+- **Showing deleted messages.** If someone deletes a message, it's gone here too.
+- **Bulk sending.** No mass messages, auto-replies or planned messages. Forwarding has the same limits as WhatsApp.
 
-1. Keep official WhatsApp installed and logged in.
-2. Download and install the latest APK from [Releases](https://github.com/creativeidiot123/Wupp/releases/latest).
-3. Tap **Link WhatsApp** and scan the QR code from **Linked devices** in official WhatsApp.
+## Ban risk
 
-WhatsYap targets Android 8.0 (API 26) and newer. Most modern phones use the `arm64-v8a` APK; the universal build is available where needed.
+WhatsYap is built to act like a normal linked device. It leaves out the features above, waits between reconnects, and never repeats a message by itself when it isn't sure the first one went through.
 
----
+That keeps the risk low, but it can't remove it. WhatsApp doesn't allow unofficial clients and can restrict or ban an account that uses one. Don't use WhatsYap with an account you can't afford to lose.
 
-## Privacy & Safety
+Your chats, media and login stay on your phone. WhatsYap has no server of its own.
 
-WhatsYap stores your chats, media cache, and linked-session files locally on your device. Review the source code and permissions before using any unofficial WhatsApp companion client.
+## Download
 
-Unofficial companion clients may violate WhatsApp's Terms of Service and can lead to temporary or permanent account restrictions. Use at your own risk, and keep official WhatsApp installed.
+1. Keep WhatsApp installed and signed in on your phone.
+2. Get the APK from [Releases](https://github.com/creativeidiot123/whatsyap/releases). Most phones need the `arm64-v8a` file. If that one doesn't install, use `universal`.
+3. In WhatsYap, tap **Link WhatsApp**. In WhatsApp, open **Linked devices** and tap **Link a device**. If both apps are on the same phone, choose **Link with phone number instead** and enter the code WhatsYap shows. If WhatsYap is on another device, scan its QR code.
 
----
+WhatsYap needs Android 8.0 or newer. It installs as a new app, so it won't update or replace Wupp.
 
-## <a id="for-developers"></a>For Developers
+## Build it yourself
 
-- `app/` contains the Kotlin + Jetpack Compose Android application (`applicationId = com.ankit.whatsyap`, minSdk 26).
-- `engine/` contains the Rust Web adapter (`libwhatsyap_web.so`).
-- See [app/README.md](app/README.md) for testing and architecture details.
-
-Build requirements include the Android SDK and NDK, JDK 17+, Gradle, and the Rust Android target for your ABI.
+You need the Android SDK, NDK 27, JDK 17 or newer, Gradle, and Rust with the Android target for your phone.
 
 ```bash
 bash engine/build-android.sh
 gradle :app:assembleDebug
 ```
 
-On Windows:
+On Windows, build the engine with `.\engine\build-android.ps1 -Abi arm64-v8a`.
 
-```powershell
-.\engine\build-android.ps1 -Abi arm64-v8a
-.\gradlew.bat :app:assembleDebug --no-daemon --console=plain
-```
+- `app/` is the Android app, in Kotlin and Jetpack Compose.
+- `engine/` is the Rust engine that talks to WhatsApp.
+- [app/README.md](app/README.md) covers testing, and [architecture.md](architecture.md) explains how it fits together.
 
----
+## Credits and license
 
-## Disclaimer
+Built with [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust), Jetpack Compose, Material 3, Room and Media3. Released under the [MIT license](LICENSE).
 
-WhatsYap is an independent, source-available app and is not affiliated with or endorsed by WhatsApp LLC or Meta Platforms, Inc. Use of unofficial companion clients may violate WhatsApp's Terms of Service and may result in account restrictions.
-
-## Credits & License
-
-Built with [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust), Jetpack Compose, Material 3, Room, and Media3. See [LICENSE](LICENSE) for licensing terms.
+WhatsYap is an independent project. It is not affiliated with or endorsed by WhatsApp LLC or Meta Platforms, Inc. WhatsApp is a trademark of its owner.
