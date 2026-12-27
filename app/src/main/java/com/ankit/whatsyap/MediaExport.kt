@@ -8,6 +8,9 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.webkit.MimeTypeMap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.*
@@ -92,6 +95,8 @@ internal class MediaSaves(
 ) {
     private val mutable = MutableStateFlow<SaveState?>(null)
     val state = mutable.asStateFlow()
+    /** How many screens in a window of their own are open. The dialog has to come after them, or it hides behind. */
+    var over by mutableIntStateOf(0)
     private var job: Job? = null
     private var pending = emptyList<Message>()
     private var key: ThreadKey? = null

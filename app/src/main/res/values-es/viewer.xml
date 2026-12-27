@@ -10,4 +10,16 @@
     <string name="export_progress">Guardando %1$d de %2$d</string>
     <string name="export_done">Guardados · %1$d</string>
     <string name="export_failed">Sin guardar · %1$d</string>
+    <string name="album_save_all">Guardar todo</string>
+    <string name="album_loading">Descargando</string>
+    <plurals name="album_photos">
+        <item quantity="one">%d foto</item>
+        <item quantity="many">%d de fotos</item>
+        <item quantity="other">%d fotos</item>
+    </plurals>
+    <plurals name="album_videos">
+        <item quantity="one">%d vídeo</item>
+        <item quantity="many">%d de vídeos</item>
+        <item quantity="other">%d vídeos</item>
+    </plurals>
 </resources>

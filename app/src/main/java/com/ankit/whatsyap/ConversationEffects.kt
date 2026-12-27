@@ -6,15 +6,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
+/** Where a message is shown. A picture inside a group has no row of its own: the group is at the row of its newest one. */
+internal fun shownRow(id: String, history: List<Message>, folded: Set<String>): Int {
+    var index = history.indexOfFirst { it.id == id }
+    while (index > 0 && history[index].id in folded) index--
+    return index
+}
+
 /** Scrolls to a message and marks it for a moment. One that isn't loaded yet is asked for with [load]. */
 @Composable
 internal fun ShowHighlighted(
-    id: String?, history: List<Message>, ready: Boolean, list: LazyListState,
+    id: String?, history: List<Message>, folded: Set<String>, ready: Boolean, list: LazyListState,
     keep: () -> Boolean, done: () -> Unit, load: suspend (String) -> Unit,
 ) {
     LaunchedEffect(id, history.size, ready) {
         if (id == null || !ready) return@LaunchedEffect
-        val index = history.indexOfFirst { it.id == id }
+        val index = shownRow(id, history, folded)
         if (index < 0) return@LaunchedEffect load(id)
         list.animateScrollToItem(index)
         if (!keep()) {

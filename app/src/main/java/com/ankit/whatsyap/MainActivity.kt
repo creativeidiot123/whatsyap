@@ -267,7 +267,7 @@ internal fun WhatsYapApp(model: InboxModel = viewModel(), alert: String? = null,
                 }
                 val feed by model.channels.open.collectAsStateWithLifecycle()
                 PageOver(feed, { it.channel.key }, model.channels::close) { ChannelPage(it, model.channels) }
-                SaveDialog(model.saves)
+                if (model.saves.over == 0) SaveDialog(model.saves)
                 val newer by model.releases.newer.collectAsStateWithLifecycle()
                 newer?.let { ReleaseDialog(it, model.releases.installed, model.releases::answered) }
             }

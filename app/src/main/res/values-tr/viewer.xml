@@ -10,4 +10,14 @@
     <string name="export_progress">Kaydediliyor · %1$d / %2$d</string>
     <string name="export_done">Kaydedilen · %1$d</string>
     <string name="export_failed">Kaydedilemeyen · %1$d</string>
+    <string name="album_save_all">Tümünü kaydet</string>
+    <string name="album_loading">İndiriliyor</string>
+    <plurals name="album_photos">
+        <item quantity="one">%d fotoğraf</item>
+        <item quantity="other">%d fotoğraf</item>
+    </plurals>
+    <plurals name="album_videos">
+        <item quantity="one">%d video</item>
+        <item quantity="other">%d video</item>
+    </plurals>
 </resources>

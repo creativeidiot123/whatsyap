@@ -95,6 +95,54 @@ class FeatureRulesTest {
         assertTrue(albumsOf(listOf(photo("1", "A", "Ada"), photo("2", "A", "Grace"))).isEmpty())
     }
 
+    @Test fun fiveOrMorePlainPicturesInARowAreOneGroupWithoutAMark() {
+        fun row(count: Int, change: (Int, Message) -> Message = { _, it -> it }) =
+            (count downTo 1).map { change(it, photo("$it").copy(time = it * 60_000L)) }
+        assertEquals(mapOf("15" to (1..15).map { "$it" }), albumsOf(row(15)).mapValues { (_, album) -> album.map { it.id } })
+        assertEquals(setOf("5"), albumsOf(row(5)).keys)
+        assertTrue(albumsOf(row(4)).isEmpty())
+        // One that needs its own bubble ends the group, and so does another sender, a long pause or a real album.
+        val breaks = listOf<(Message) -> Message>(
+            { it.copy(media = it.media!!.copy(caption = "Sea")) }, { it.copy(quote = "You · Hi", quoteId = "0") }, { it.copy(revoked = true) },
+            { it.copy(media = it.media!!.copy(extra = MediaExtra(gif = true))) }, { it.copy(media = null) }, { it.copy(author = "Ada") },
+            { it.copy(media = it.media!!.copy(kind = MediaKind.Document)) }, { it.copy(media = it.media!!.copy(extra = MediaExtra("A"))) },
+        )
+        for ((index, change) in breaks.withIndex())
+            assertEquals("Break $index", setOf("11"), albumsOf(row(11) { at, item -> if (at == 5) change(item) else item }).keys)
+        assertEquals(setOf("11", "5"), albumsOf(row(11) { at, item -> if (at > 5) item.copy(time = item.time + 3_600_000) else item }).keys)
+        // Midnight falls between the sixth and the seventh.
+        assertEquals(setOf("11", "6"), albumsOf(row(12) { at, item -> item.copy(time = 86_400_000L + (at - 7) * 60_000) }.drop(1), java.time.ZoneOffset.UTC).keys)
+        // Videos count too, and a marked album of two stays one.
+        assertEquals(1, albumsOf(row(5) { at, item -> if (at % 2 == 0) item.copy(media = item.media!!.copy(kind = MediaKind.Video)) else item }).size)
+        assertEquals(setOf("2"), albumsOf(listOf(photo("2", "A"), photo("1", "A"))).keys)
+    }
+
+    @Test fun aPictureInAGroupIsFoundAtTheRowOfItsGroup() {
+        val page = listOf(photo("9", caption = "Later")) + (5 downTo 1).map { photo("$it") } + photo("0", caption = "Before")
+        val folded = albumsOf(page).values.flatMap { it.dropLast(1) }.map { it.id }.toSet()
+        assertEquals(setOf("1", "2", "3", "4"), folded)
+        assertEquals(listOf(1, 1, 1, 0, 6, -1), listOf("5", "3", "1", "9", "0", "gone").map { shownRow(it, page, folded) })
+    }
+
+    @Test fun anOpenGroupIsFoundAgainAfterItChanged() {
+        fun group(ids: IntRange) = ids.map { photo("$it").copy(time = it.toLong()) }
+        fun found(vararg groups: IntRange) = groupOf(groups.associate { "${it.last}" to group(it) }, (1..15).map { "$it" })?.let { it.first().id to it.last().id }
+        assertEquals("3" to "20", found(3..20))
+        assertEquals("1" to "8", found(1..8, 10..15))
+        assertEquals("9" to "15", found(1..7, 9..15))
+        assertNull(found(1..4, 16..30))
+    }
+
+    @Test fun onlyTheOuterCornersOfAGridAreRound() {
+        fun round(count: Int, columns: Int) = (0 until count).map { index ->
+            gridCorners(index, count, columns).zip(listOf("ts", "te", "bs", "be")).filter { it.first }.joinToString("") { it.second }
+        }
+        assertEquals(listOf("ts", "", "te", "bs", "", "be"), round(6, 3))
+        assertEquals(listOf("ts", "", "te", "", "", "be", "bs", "be"), round(8, 3))
+        assertEquals(listOf("tsbs", "", "", "", "tebe"), round(5, 5))
+        assertEquals(listOf("tsbs", "", "", "", "tebe"), round(5, 6))
+    }
+
     @Test fun waveformAlwaysHasSixtyFourSteps() {
         for (peaks in listOf(listOf(5), (1..64).toList(), (1..1000).toList(), List(10) { 0 })) {
             val bars = android.util.Base64.decode(waveform(peaks), android.util.Base64.DEFAULT)

@@ -10,4 +10,22 @@
     <string name="export_progress">جارٍ حفظ %1$d من %2$d</string>
     <string name="export_done">تم الحفظ · %1$d</string>
     <string name="export_failed">تعذّر الحفظ · %1$d</string>
+    <string name="album_save_all">حفظ الكل</string>
+    <string name="album_loading">جارٍ التنزيل</string>
+    <plurals name="album_photos">
+        <item quantity="zero">لا صور</item>
+        <item quantity="one">صورة واحدة</item>
+        <item quantity="two">صورتان</item>
+        <item quantity="few">%d صور</item>
+        <item quantity="many">%d صورة</item>
+        <item quantity="other">%d صورة</item>
+    </plurals>
+    <plurals name="album_videos">
+        <item quantity="zero">لا فيديوهات</item>
+        <item quantity="one">فيديو واحد</item>
+        <item quantity="two">مقطعا فيديو</item>
+        <item quantity="few">%d مقاطع فيديو</item>
+        <item quantity="many">%d مقطع فيديو</item>
+        <item quantity="other">%d مقطع فيديو</item>
+    </plurals>
 </resources>
