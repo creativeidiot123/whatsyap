@@ -46,7 +46,7 @@ internal fun MediaTile(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val files = remember(account) { MediaFiles(context.applicationContext, account) }
     val state by remember(files, message.chatId, message.id, spec) { files.observe(message) }
-        .collectAsStateWithLifecycle(DownloadState.Missing)
+        .collectAsStateWithLifecycle(remember(files, message.chatId, message.id) { files.last(message) })
     var busy by remember { mutableStateOf<Job?>(null) }
     var error by remember { mutableStateOf(false) }
 

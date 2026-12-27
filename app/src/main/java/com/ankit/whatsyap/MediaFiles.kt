@@ -284,6 +284,8 @@ internal class MediaFiles(private val context: Context, private val account: Str
         publish(source, file(status.asMessage())) { check(store.insertStatus(status) != -1L) }
     }
 
+    fun last(message: Message) = MediaCache.last(receivedFile(message.chatId, message.id))
+
     fun observe(message: Message) = MediaCache.observe(receivedFile(message.chatId, message.id)) { cached(message) }
 
     suspend fun cached(message: Message) = withContext(Dispatchers.IO) {

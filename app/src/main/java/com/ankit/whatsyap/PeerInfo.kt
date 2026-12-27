@@ -183,7 +183,7 @@ internal fun PeerInfo(
                     LazyColumn(Modifier.widthIn(max = 640.dp).fillMaxWidth(), state = list,
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        item("hero") {
+                        item("hero", "hero") {
                             Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge)
                                 .background(colors.secondaryContainer).animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
                                 .padding(20.dp),
@@ -230,7 +230,7 @@ internal fun PeerInfo(
                                 item("empty") { Text(stringResource(R.string.contacts_no_matches)) }
                             }
                             val visible = if (!showAll && term.isEmpty()) filtered.take(5) else filtered
-                            itemsIndexed(visible, key = { _, person -> "person:" + (person.phone ?: person.jid) }) { index, person ->
+                            itemsIndexed(visible, key = { _, person -> "person:" + (person.phone ?: person.jid) }, contentType = { _, _ -> "person" }) { index, person ->
                                 val contact = remember(person, state.contacts, state.account) { person.contact(state) }
                                 ListItem(content = { Text(if (person.mine) stringResource(R.string.nav_you) else contact.displayName) },
                                     leadingContent = {
@@ -255,13 +255,13 @@ internal fun PeerInfo(
                         item("media") { ProfileHeading(R.string.peer_media) }
                         if (media == null) item("loadingMedia") { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
                         else if (rows.isEmpty()) item("noMedia") { Text(stringResource(R.string.peer_empty)) }
-                        items(if (allMedia) rows else rows.take(2), key = { "media:" + it.first().id }) {
+                        items(if (allMedia) rows else rows.take(2), key = { "media:" + it.first().id }, contentType = { "media" }) {
                             MediaRow(it, viewMedia)
                         }
                         if (rows.size > 2) item("moreMedia") { ExpandButton(allMedia) { allMedia = !allMedia } }
                         item("shared") { SharedItems(history, jump) }
                         if (groups.isNotEmpty()) item("related") { ProfileHeading(R.string.peer_related) }
-                        itemsIndexed(groups, key = { _, other -> "group:" + other.id }) { index, other ->
+                        itemsIndexed(groups, key = { _, other -> "group:" + other.id }, contentType = { _, _ -> "group" }) { index, other ->
                             ListItem(content = { Text(state.contacts.displayChatTitle(other)) },
                                 leadingContent = {
                                     PeerAvatar(other.id, AvatarPlaceholderGlyph.GROUP, 48.dp, Modifier.clip(CircleShape),

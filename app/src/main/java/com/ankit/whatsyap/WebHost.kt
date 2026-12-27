@@ -29,6 +29,11 @@ class WebApp : Application() {
     internal val sessions by lazy { LinkedAccounts(this, scope, host) }
     internal val host by lazy { WebHost(this, scope) }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN) MediaPictures.clear()
+    }
+
     override fun onCreate() {
         super.onCreate()
         registerActivityLifecycleCallbacks(host)

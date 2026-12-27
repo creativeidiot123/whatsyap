@@ -90,6 +90,8 @@ class ChatScrollTest {
         var visit by mutableStateOf<Int?>(1)
         var target by mutableStateOf<String?>(null)
         var searching = false
+        var jump by mutableStateOf<String?>(null)
+        var jumps = 0
         lateinit var latest: LatestMessage
         lateinit var scope: CoroutineScope
         // The distance of a row from the bottom edge.
@@ -113,11 +115,12 @@ class ChatScrollTest {
             controller.get().setContent {
                 scope = rememberCoroutineScope()
                 latest = rememberLatestMessage(list, page, folded, visit, target) { searching }
+                ShowHighlighted(jump, page, folded, true, list, { false }, { jumps++; jump = null }) {}
                 Box(Modifier.width(400.dp).height(600.dp)) {
                     LazyColumn(Modifier.risesWith(latest), state = list, reverseLayout = true, contentPadding = PaddingValues(bottom = 12.dp), cacheWindow = ROWS_AHEAD) {
                         items(page, key = { it.id }, contentType = { it.rowKind(folded) }) {
                             if (it.id !in folded) Box(Modifier.fillMaxWidth().height(
-                                if (it.id == "long") 4000.dp else if (it.id.startsWith("short")) 60.dp
+                                if (it.id == "long") 4000.dp else if (it.id.startsWith("short")) 60.dp else if (it.id == "oldest") 583.dp
                                 else heights[abs(it.id.hashCode()) % heights.size].dp))
                         }
                     }
@@ -127,6 +130,66 @@ class ChatScrollTest {
             repeat(5) { frame() }
             assertTrue("Opens at the newest message", ends())
             assertFalse(latest.gliding)
+
+            // To a quoted, pinned or found message, near or far, up or down: one steady move that ends exactly at it.
+            fun spot() = page.take(list.firstVisibleItemIndex).sumOf { heights[abs(it.id.hashCode()) % heights.size] } + list.firstVisibleItemScrollOffset
+            for ((from, to) in listOf(0 to 4, 0 to 25, 0 to 200, 200 to 170, 200 to 3, 60 to 0)) {
+                goTo(from)
+                val trip = scope.launch { list.glideTo { to } }
+                val spots = arrayListOf(spot())
+                while (trip.isActive) { frame(); spots += spot(); assertTrue("Never ends: $from to $to", spots.size < 90) }
+                assertEquals("$from to $to", to to 0, list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)
+                val moves = spots.zipWithNext { a, b -> if (to > from) b - a else a - b }
+                assertTrue("Turned back: $from to $to $moves", moves.all { it >= 0 })
+                // Apart from the one skip over a long middle, it never gets much faster or slower from one frame to the next.
+                val pace = moves.filter { it <= 200 }
+                assertTrue("Skipped twice: $moves", moves.size - pace.size <= 1)
+                assertTrue("Jerked: $from to $to $moves", pace.zipWithNext().all { (a, b) -> abs(b - a) <= 45 })
+            }
+            goTo(0)
+
+            // The oldest message stops 5 px short of the bottom edge, because the list ends there. So does the glide.
+            val all = page
+            page = page.take(8) + message("oldest")
+            for (from in listOf(0, 7)) {
+                goTo(from)
+                val trip = scope.launch { list.glideTo { 8 } }
+                repeat(90) { frame() }
+                assertFalse("Never ends from $from", trip.isActive || list.isScrollInProgress)
+                assertEquals(5, at("oldest"))
+            }
+            page = all
+            goTo(0)
+
+            // Older messages load and a new one arrives on the way to a message: it goes on, to the same message.
+            page = all.take(50)
+            jump = "m260"
+            repeat(8) { frame() }
+            val first = spot()
+            frame()
+            val fast = spot() - first
+            page = all.take(120)
+            val second = spot()
+            frame(); frame()
+            assertTrue("Started over: $fast then ${spot() - second}", spot() - second > fast)
+            page = listOf(message("meanwhile")) + page
+            repeat(60) { frame() }
+            assertEquals(0, at("m260"))
+            assertFalse(list.isScrollInProgress)
+            // The mark stays for a moment of real time.
+            fun unmarked(times: Int) { repeat(400) { if (jump != null) { Thread.sleep(10); frame() } }; assertEquals(times to null, jumps to jump) }
+            unmarked(1)
+
+            // To an older picture of an album: the row that shows the album, not the empty one above it.
+            folded = setOf("m270", "m269")
+            page = all
+            goTo(0)
+            jump = "m269"
+            repeat(60) { frame() }
+            assertEquals(0, at("m271"))
+            unmarked(2)
+            folded = emptySet()
+            goTo(0)
 
             // A message arrives at the bottom: the chat moves up to it in small steps, and it never counts as away.
             page = listOf(message("new")) + page

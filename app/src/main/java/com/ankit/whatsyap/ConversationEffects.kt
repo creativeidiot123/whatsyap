@@ -19,11 +19,13 @@ internal fun ShowHighlighted(
     id: String?, history: List<Message>, folded: Set<String>, ready: Boolean, list: LazyListState,
     keep: () -> Boolean, done: () -> Unit, load: suspend (String) -> Unit,
 ) {
-    LaunchedEffect(id, history.size, ready) {
+    val place = if (id == null) -1 else shownRow(id, history, folded)
+    val index by rememberUpdatedState(place)
+    // Messages that load or arrive on the way don't start it over.
+    LaunchedEffect(id, if (place < 0) history.size else -1, ready) {
         if (id == null || !ready) return@LaunchedEffect
-        val index = shownRow(id, history, folded)
         if (index < 0) return@LaunchedEffect load(id)
-        list.animateScrollToItem(index)
+        list.glideTo { index }
         if (!keep()) {
             delay(1200)
             done()

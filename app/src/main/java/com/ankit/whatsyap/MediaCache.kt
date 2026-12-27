@@ -30,6 +30,8 @@ internal object MediaCache {
     private val automatic = Semaphore(1) // leave one slot available to a tap
     private val active = MutableStateFlow<Map<File, Transfer>>(emptyMap())
     private val readers = mutableMapOf<File, Int>()
+    /** Files that were there at the last look, so a row that scrolls back doesn't show them as missing first. */
+    private val found: MutableSet<File> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private var reserved = 0L
     private var receivedBytes: Long? = null
 
@@ -94,10 +96,16 @@ internal object MediaCache {
         if (count == 1) readers.remove(file) else readers[file] = count - 1
     }
 
+    private fun gone(file: File) {
+        found -= file
+        MediaPictures.forget(file)
+    }
+
     // Called with mutations held. Reconcile Android cache evictions on each sweep.
     fun remove(file: File) {
         val size = file.length()
         if (file.delete()) {
+            gone(file)
             receivedBytes = receivedBytes?.let { (it - size).coerceAtLeast(0) }
             invalidation.value++
         }
@@ -116,7 +124,7 @@ internal object MediaCache {
             for (file in dir.listFiles().orEmpty()) {
                 if (file.extension.isNotEmpty() || !file.isFile) continue
                 val end = deadline(context, file)
-                if (end <= now && !inUse(file) && file.delete()) continue
+                if (end <= now && !inUse(file) && file.delete()) { gone(file); continue }
                 total += file.length()
                 next = minOf(next, if (end <= now) now + 60_000 else end)
             }
@@ -177,11 +185,17 @@ internal object MediaCache {
             else DownloadState.Downloading((bytes.coerceAtLeast(0) * 100 / size).toInt())
     }
 
+    /** The state to start with. [observe] has the real one a moment later. */
+    fun last(file: File): DownloadState = active.value[file]?.state?.value
+        ?: if (file in found) DownloadState.Ready else DownloadState.Missing
+
     fun observe(file: File, available: suspend () -> Boolean): Flow<DownloadState> = channelFlow {
         combine(active, invalidation) { items, revision -> items[file] to revision }
             .distinctUntilChanged().collectLatest { (transfer, _) ->
                 if (transfer == null) {
-                    send(if (available()) DownloadState.Ready else DownloadState.Missing)
+                    val there = available()
+                    if (there) found += file else found -= file
+                    send(if (there) DownloadState.Ready else DownloadState.Missing)
                 } else transfer.state.collect { send(it) }
             }
     }.flowOn(Dispatchers.IO)
