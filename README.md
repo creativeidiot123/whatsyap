@@ -10,7 +10,7 @@
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-1E9E4A?style=for-the-badge&labelColor=10382F)](#install)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1E9E4A?style=for-the-badge&labelColor=10382F)](LICENSE)
 
-<img src="assets/screenshots/banner.webp" alt="Four WhatsYap screens: the Chats tab, the Communities tab, a chat and a group" width="100%" />
+<img src="assets/screenshots/banner.webp" alt="Five WhatsYap screens on a quilt of Material 3 shapes: the Chats tab, chat info in the dark theme, a group with quick reactions, the Communities tab in the dark theme, and the chat list next to an open chat with the phone sideways" width="100%" />
 
 <sub>Real app screens with made-up names and chats.</sub>
 
