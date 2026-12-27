@@ -86,6 +86,7 @@ internal fun MediaSample(spec: MediaSpec, file: File, state: DownloadState, erro
         state == DownloadState.Verifying -> stringResource(R.string.storage_verify)
         progress > 0 -> stringResource(R.string.storage_progress, progress)
         time.isEmpty() -> size
+        ready && cell != null -> time // A small tile has no room for more.
         else -> "$time · $size"
     }.let { if (spec.extra.gif && !busy) stringResource(R.string.note_gif) + " · " + it else it }
     val fraction by animateFloatAsState(progress / 100f, ProgressIndicatorDefaults.ProgressAnimationSpec, label = "media_progress")

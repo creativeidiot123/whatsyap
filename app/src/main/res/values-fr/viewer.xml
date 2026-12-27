@@ -10,4 +10,16 @@
     <string name="export_progress">Enregistrement de %1$d sur %2$d</string>
     <string name="export_done">Enregistrés · %1$d</string>
     <string name="export_failed">Échecs · %1$d</string>
+    <string name="album_save_all">Tout enregistrer</string>
+    <string name="album_loading">Téléchargement en cours</string>
+    <plurals name="album_photos">
+        <item quantity="one">%d photo</item>
+        <item quantity="many">%d de photos</item>
+        <item quantity="other">%d photos</item>
+    </plurals>
+    <plurals name="album_videos">
+        <item quantity="one">%d vidéo</item>
+        <item quantity="many">%d de vidéos</item>
+        <item quantity="other">%d vidéos</item>
+    </plurals>
 </resources>
