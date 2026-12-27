@@ -17,6 +17,11 @@
     <string name="settings_about">Acerca de WhatsYap</string>
     <string name="settings_version">Versión %1$s</string>
     <string name="settings_about_body">Cliente no oficial vinculado de WhatsApp hecho con Material 3. Vincular una app no oficial conlleva riesgo de restricción de cuenta.</string>
+    <string name="settings_telegram">Únete en Telegram</string>
+    <string name="release_title">Actualización disponible</string>
+    <string name="release_body">Ya está disponible WhatsYap %1$s. Tienes la versión %2$s. Puedes descargar la nueva desde GitHub.</string>
+    <string name="release_get">Actualizar</string>
+    <string name="release_later">Más tarde</string>
 
     <string name="account_filter_only">Mostrar solo esta cuenta</string>
     <string name="account_show_all">Mostrar todas las cuentas</string>
@@ -71,6 +76,10 @@
     </plurals>
     <string name="message_delete_for_me">Eliminar para mí</string>
     <string name="message_delete_for_everyone">Eliminar para todos</string>
+    <string name="message_delete_only_own">Solo puedes eliminar para todos tus propios mensajes.</string>
+    <string name="message_delete_too_late">Ya es tarde para eliminar esto para todos.</string>
+    <string name="message_delete_admin_unknown">Ahora no se puede comprobar si eres administrador del grupo.</string>
+    <string name="error_delete_everyone">WhatsApp no confirmó la eliminación para todos. Inténtalo de nuevo para asegurarte.</string>
     <string name="message_info_sender">De</string>
     <string name="message_info_time">Hora</string>
     <string name="message_info_status">Estado</string>

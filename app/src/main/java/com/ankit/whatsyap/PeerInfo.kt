@@ -234,8 +234,10 @@ internal fun PeerInfo(
                                 val contact = remember(person, state.contacts, state.account) { person.contact(state) }
                                 ListItem(content = { Text(if (person.mine) stringResource(R.string.nav_you) else contact.displayName) },
                                     leadingContent = {
+                                        // A tap on someone's face belongs to the row, which opens their profile. The photo opens from there.
                                         PeerAvatar(contact.jid, AvatarPlaceholderGlyph.PERSON, 48.dp, Modifier.clip(CircleShape),
-                                            accountId = account, commonGroup = jid, photoLabel = stringResource(R.string.wa_photo))
+                                            accountId = account, commonGroup = jid,
+                                            photoLabel = if (person.mine) stringResource(R.string.wa_photo) else null)
                                     },
                                     trailingContent = if (person.admin) ({
                                         Surface(shape = MaterialTheme.shapes.medium, color = colors.tertiaryContainer) {

@@ -357,6 +357,7 @@ internal val ChatAction.code: Int get() = when (this) {
     ChatAction.LeaveGroup -> 28
     ChatAction.SetTimer -> 29
     ChatAction.Unsubscribe -> 30
+    ChatAction.RevokeMemberMessage -> 31
 }
 
 internal enum class Submission { Rejected, Submitted, Unknown }
@@ -424,7 +425,7 @@ internal class WebSession private constructor(
     override suspend fun signal(chat: String, action: ChatAction, sender: String, ids: String) = withContext(Dispatchers.IO) {
         if (readOnly(chat) && action in setOf(ChatAction.Typing, ChatAction.Recording, ChatAction.Paused, ChatAction.Subscribe,
                 ChatAction.ReactMessage, ChatAction.PinMessage, ChatAction.UnpinMessage, ChatAction.RevokeMessage,
-                ChatAction.SetTimer)) {
+                ChatAction.RevokeMemberMessage, ChatAction.SetTimer)) {
             return@withContext false
         }
         if (action == ChatAction.Subscribe) followed.follow(chat) else push(chat, action, sender, ids)

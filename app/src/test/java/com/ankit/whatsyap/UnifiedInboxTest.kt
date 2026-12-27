@@ -62,6 +62,22 @@ class UnifiedInboxTest {
     }
 
     @Test
+    fun onlyAccountsAfterTheFirstGetAnAutomaticColor() {
+        fun state(slot: Int, color: Int? = null) = AccountState(Account("web-$slot-a", "", color), true, emptyList())
+        fun colors(vararg slots: AccountState?) = linkedInbox(slots.toList()).map { accountColor(it.account) }
+        val second = accountColor(Account("web-1-a", ""))
+        assertNotNull(second)
+        assertEquals(listOf(null), colors(state(0), null, null, null))
+        assertEquals(listOf(null, second), colors(state(0), state(1), null, null))
+        // The first account was unlinked, so the one left is alone.
+        assertEquals(listOf(null), colors(null, state(1), null, null))
+        // A color someone picked always shows, and "No color" still hides it on a later account.
+        val picked = 0xFF123ABC.toInt()
+        assertEquals(listOf(androidx.compose.ui.graphics.Color(picked), null), colors(state(0, picked), state(1, 0)))
+        assertTrue(colors().isEmpty())
+    }
+
+    @Test
     fun filtersPreserveDistinctThreadsWithTheSameId() = runBlocking {
         val accounts = previewAccounts.map { AccountState(it, true, store(it).summaries().first()) }
         val rows = inbox(accounts, null)

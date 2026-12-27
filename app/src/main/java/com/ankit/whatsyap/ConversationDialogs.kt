@@ -234,7 +234,7 @@ internal fun ChatDialogHost(model: InboxModel, key: ThreadKey, chat: Chat, dialo
 /** Dialogs about one message or a selection of them. */
 @Composable
 internal fun MessageDialogHost(
-    model: InboxModel, key: ThreadKey, state: AccountState, chat: Chat, readOnly: Boolean, dialogs: ChatDialogs,
+    model: InboxModel, key: ThreadKey, state: AccountState, chat: Chat, readOnly: Boolean, admin: Boolean?, dialogs: ChatDialogs,
     messagesOf: (String) -> List<Message>, clearSelection: () -> Unit,
 ) {
     val live = state.account.live
@@ -282,7 +282,8 @@ internal fun MessageDialogHost(
         }
         DeleteMessageDialog(
             count = targets.size,
-            canDeleteForEveryone = !readOnly && canRevokeSelectedMessages(targets, live),
+            canDeleteForEveryone = !readOnly && canRevokeSelectedMessages(targets, live, admin),
+            refusal = if (readOnly) null else revokeRefusal(targets, live, admin),
             onDeleteForMe = { delete(forEveryone = false) },
             onDeleteForEveryone = { delete(forEveryone = true) },
             onDismiss = { dialogs.deleting = null },

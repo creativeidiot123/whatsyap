@@ -18,7 +18,7 @@ enum class ChatAction {
     Recording, Played, Read, Typing, Paused, Pin, Unpin, Subscribe,
     Archive, Unarchive, Mute, Unmute, MarkChatRead, MarkChatUnread,
     ClearChat, DeleteChat, MuteStatus, UnmuteStatus,
-    DeleteMineForMe, DeleteIncomingForMe, RevokeMessage,
+    DeleteMineForMe, DeleteIncomingForMe, RevokeMessage, RevokeMemberMessage,
     StarMine, StarIncoming, UnstarMine, UnstarIncoming,
     PinMessage, UnpinMessage, ReactMessage,
     // 28 is taken by leaving a group, which has its own guarded path.

@@ -283,7 +283,8 @@ fun Conversation(
         }
         if (active) dialogs.member?.let { MemberDialog(model, state, chat, it, dialogs, open) }
         ChatDialogHost(model, key, chat, dialogs, back)
-        MessageDialogHost(model, key, state, chat, readOnly, dialogs,
+        val ownAdmin = if (chat.groupChat) details?.members?.firstOrNull { it.mine }?.admin else false
+        MessageDialogHost(model, key, state, chat, readOnly, ownAdmin, dialogs,
             messagesOf = { id -> albums[id] ?: history.filter { it.id == id } },
             clearSelection = { selection = emptyList() })
         if (active && !readOnly) tool?.let { open ->

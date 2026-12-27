@@ -99,7 +99,12 @@ fn parse_flag(raw: &str) -> Option<bool> {
     }
 }
 
-fn message_target<'a>(
+/// Of the actions on one message, those about a message this account wrote.
+pub(crate) fn names_own_message(action: i32) -> bool {
+    matches!(action, 18 | 20 | 21 | 23)
+}
+
+pub(crate) fn message_target<'a>(
     chat: &'a whatsapp_rust::wacore_binary::Jid,
     sender: Option<&'a whatsapp_rust::wacore_binary::Jid>,
     id: &str,
@@ -467,14 +472,17 @@ pub extern "system" fn Java_com_ankit_whatsyap_WebNative_signal(
                         .set_user_status_mute(&chat, false)
                         .await
                         .is_ok(),
-                    18..=24 if !ids.is_empty() => {
-                        let from_me = matches!(action, 18 | 20 | 21 | 23);
+                    18..=24 | 31 if !ids.is_empty() => {
+                        let from_me = names_own_message(action);
                         let Some(target) = message_target(&chat, sender.as_ref(), &ids, from_me)
                         else {
                             return false;
                         };
                         match action {
-                            20 => client.revoke_message(&target).await.is_ok(),
+                            // 31 is someone else's message in a group. The server checks that we are an admin.
+                            20 | 31 => crate::revoke::revoke(&client, &target)
+                                .await
+                                .unwrap_or(false),
                             21 | 22 => client.chat_actions().star_message(&target).await.is_ok(),
                             23 | 24 => client.chat_actions().unstar_message(&target).await.is_ok(),
                             _ => client
@@ -562,8 +570,10 @@ pub extern "system" fn Java_com_ankit_whatsyap_WebNative_signal(
                     _ => false,
                 }
             };
+            // A delete for everyone also waits for the server's answer.
+            let limit = if matches!(action, 20 | 31) { 20 } else { 8 };
             i32::from(
-                tokio::time::timeout(std::time::Duration::from_secs(8), request)
+                tokio::time::timeout(std::time::Duration::from_secs(limit), request)
                     .await
                     .unwrap_or(false),
             )

@@ -455,3 +455,39 @@ fn a_group_reports_how_many_are_online() {
     );
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn a_members_message_is_only_addressed_with_its_sender() {
+    let jid = |s: &str| s.parse::<whatsapp_rust::wacore_binary::Jid>().unwrap();
+    let (group, member) = (jid("1@g.us"), jid("42@lid"));
+    // Without a sender it would pass for our own message.
+    assert!(crate::jni_api::message_target(&group, None, "A", false).is_none());
+    let target = crate::jni_api::message_target(&group, Some(&member), "A", false).unwrap();
+    assert!(!target.from_me());
+    assert_eq!(target.sender(), Some(&member));
+}
+
+#[test]
+fn an_admin_delete_names_someone_elses_message() {
+    assert!(crate::jni_api::names_own_message(20));
+    assert!(!crate::jni_api::names_own_message(31));
+}
+
+#[test]
+fn a_delete_counts_only_once_the_server_accepts_it() {
+    use whatsapp_rust::types::events::Event;
+    use whatsapp_rust::wacore::types::events::ServerAck;
+    let answer = |id: &str, class: &str, error: Option<&str>| {
+        let ack = ServerAck::builder()
+            .id(id.to_owned())
+            .class(class.to_owned())
+            .maybe_error(error.map(str::to_owned))
+            .build();
+        crate::revoke::accepted(&Event::ServerAck(ack), "GONE")
+    };
+    assert_eq!(answer("GONE", "message", None), Some(true));
+    assert_eq!(answer("GONE", "message", Some("403")), Some(false));
+    // Neither the answer to another message nor one to a receipt says anything.
+    assert_eq!(answer("OTHER", "message", None), None);
+    assert_eq!(answer("GONE", "receipt", None), None);
+}

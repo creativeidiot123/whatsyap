@@ -17,6 +17,11 @@
     <string name="settings_about">About WhatsYap</string>
     <string name="settings_version">Version %1$s</string>
     <string name="settings_about_body">Unofficial linked WhatsApp client built with Material 3. Linking an unofficial app carries account restriction risk.</string>
+    <string name="settings_telegram">Join us on Telegram</string>
+    <string name="release_title">Update available</string>
+    <string name="release_body">WhatsYap %1$s is out. You have %2$s. You can download the new version from GitHub.</string>
+    <string name="release_get">Get update</string>
+    <string name="release_later">Later</string>
 
     <string name="account_filter_only">Show only this account</string>
     <string name="account_show_all">Show all accounts</string>
@@ -70,6 +75,10 @@
     </plurals>
     <string name="message_delete_for_me">Delete for me</string>
     <string name="message_delete_for_everyone">Delete for everyone</string>
+    <string name="message_delete_only_own">You can only delete your own messages for everyone.</string>
+    <string name="message_delete_too_late">It’s too late to delete this for everyone.</string>
+    <string name="message_delete_admin_unknown">Can’t check right now if you’re a group admin.</string>
+    <string name="error_delete_everyone">WhatsApp didn’t confirm the delete for everyone. Try again to be sure.</string>
     <string name="message_info_sender">From</string>
     <string name="message_info_time">Time</string>
     <string name="message_info_status">Status</string>

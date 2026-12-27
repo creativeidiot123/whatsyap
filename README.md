@@ -9,6 +9,7 @@
 [![Download](https://img.shields.io/github/v/release/creativeidiot123/whatsyap?style=for-the-badge&label=Download&labelColor=10382F&color=1E9E4A)](https://github.com/creativeidiot123/whatsyap/releases/latest)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-1E9E4A?style=for-the-badge&labelColor=10382F)](#install)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1E9E4A?style=for-the-badge&labelColor=10382F)](LICENSE)
+[![Join us on Telegram](https://img.shields.io/badge/Telegram-Join%20us-1E9E4A?style=for-the-badge&labelColor=10382F)](https://t.me/+Wu6uhWnoOWxlOTQ1)
 
 <img src="assets/screenshots/banner.webp" alt="Five WhatsYap screens on a quilt of Material 3 shapes: the Chats tab, chat info in the dark theme, a group with quick reactions, the Communities tab in the dark theme, and the chat list next to an open chat with the phone sideways" width="100%" />
 
@@ -27,7 +28,7 @@ WhatsYap is meant to work the way you already know. Chats, groups, communities, 
 
 | | |
 | --- | --- |
-| **Main screen** | Up to four accounts in one inbox, each with its own color, and quick filters for groups and people |
+| **Main screen** | Up to four accounts in one inbox, with colors to tell them apart, and quick filters for groups and people |
 | **Chats** | Replies, reactions, edits, polls, link previews, stickers, GIFs and disappearing messages |
 | **Groups** | Member photos, pinned messages, mentions, and who is typing or online |
 | **Communities** | All groups of a community in one place, including the ones you haven't joined |
@@ -51,7 +52,7 @@ These are left out on purpose, and there are no plans to change that:
 
 - **It behaves like a normal linked device.** The features that get accounts into trouble aren't in it.
 - **It doesn't hammer WhatsApp.** It waits between reconnects and never resends a message by itself when it isn't sure the first one arrived.
-- **Your data stays on your phone.** Chats, media and login are stored on your device. WhatsYap has no server of its own.
+- **Your data stays on your phone.** Chats, media and login are stored on your device. WhatsYap has no server of its own. Once a day, when you open it, it asks GitHub whether a new version is out.
 
 > [!WARNING]
 > Ban-resistant doesn't mean ban-proof. WhatsYap is unofficial, WhatsApp doesn't allow clients like it, and any account that uses one can be restricted or banned.
@@ -77,6 +78,10 @@ gradle :app:assembleDebug
 On Windows, build the engine with `.\engine\build-android.ps1 -Abi arm64-v8a`.
 
 The app in `app/` is Kotlin and Jetpack Compose. The engine in `engine/` is Rust, on top of [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust). See [app/README.md](app/README.md) for testing and more detail.
+
+## Join us
+
+Questions, ideas or a bug to report? Join the [WhatsYap group on Telegram](https://t.me/+Wu6uhWnoOWxlOTQ1).
 
 ## Made by
 

@@ -61,6 +61,7 @@ internal fun EditMessageDialog(
 internal fun DeleteMessageDialog(
     count: Int = 1,
     canDeleteForEveryone: Boolean,
+    refusal: Int? = null,
     onDeleteForMe: () -> Unit,
     onDeleteForEveryone: () -> Unit,
     onDismiss: () -> Unit,
@@ -80,7 +81,7 @@ internal fun DeleteMessageDialog(
                     OutlinedButton(onClick = onDeleteForEveryone, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.message_delete_for_everyone), color = scheme.error)
                     }
-                }
+                } else if (refusal != null) Text(stringResource(refusal), Modifier.padding(bottom = 8.dp))
                 OutlinedButton(onClick = onDeleteForMe, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.message_delete_for_me), color = scheme.error)
                 }

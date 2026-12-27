@@ -25,7 +25,7 @@ import org.junit.Test
 class WholeAppTest {
     private val run = InstrumentationRegistry.getInstrumentation()
     private val app = run.targetContext.applicationContext as android.app.Application
-    private val account = Account("web-3-" + "e".repeat(64), "Local QA", 0xff6750a4.toInt())
+    private val account = Account("web-3-" + "e".repeat(64), "Local QA")
     private val dark = InstrumentationRegistry.getArguments().getString("dark") == "true"
     private val group = "1@g.us"
     private val ada = "491510001@s.whatsapp.net"
@@ -37,6 +37,7 @@ class WholeAppTest {
     private val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val chats = FollowedChats { chat, action -> (if (action == ChatAction.Unsubscribe) stopped else asked) += chat; true }
     private val sent = java.util.concurrent.CopyOnWriteArrayList<Pair<String, ChatAction>>()
+    private val removed = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val faces = java.util.concurrent.CopyOnWriteArrayList<String>()
     private val photo = java.io.ByteArrayOutputStream().also {
         Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888).apply { eraseColor(0xff2e7d32.toInt()) }.compress(Bitmap.CompressFormat.JPEG, 90, it)
@@ -55,8 +56,9 @@ class WholeAppTest {
         override suspend fun setting(key: String, value: String, photo: ByteArray): String? = null
         override suspend fun unlink() = Shutdown.LocalOnly
         // Only a group asked for through its community has a photo here.
-        override val peerProfiles = PeerProfiles { jid, _, through ->
-            if (through != "9@g.us") null else ProfileReply(null, jid, photo, 0).also { faces += jid }
+        override val peerProfiles = PeerProfiles { jid, kind, through ->
+            if (jid == group && kind == 0) ProfileReply("$linus\t\t0\n491510009@s.whatsapp.net\t\t1\tself\n\nCompose Developers\n", null, null, 0)
+            else if (through != "9@g.us") null else ProfileReply(null, jid, photo, 0).also { faces += jid }
         }
     }
     private val groups = CompletableDeferred<org.json.JSONArray>()
@@ -64,6 +66,7 @@ class WholeAppTest {
         override val activity = typing
         // WhatsApp answers a question about someone right away: a group with a number, a person with a time.
         override suspend fun signal(chat: String, action: ChatAction, sender: String, ids: String): Boolean {
+            if (action == ChatAction.RevokeMemberMessage) removed += "$chat $sender $ids"
             if (action == ChatAction.Archive || action == ChatAction.Unarchive || action == ChatAction.Pin) sent += chat to action
             if (action == ChatAction.Subscribe) {
                 chats.follow(chat)
@@ -155,6 +158,7 @@ class WholeAppTest {
             got(group, "Compose Developers", "g2", 58, "Yes! It feels much better on a small screen.", ada),
             got(group, "Compose Developers", "g3", 50, "I'll try it with the keyboard open too.", "", mine = true),
             got(group, "Compose Developers", "g4", 40, "@491510001 could you look at the tablet layout, too?", linus),
+            got(group, "Compose Developers", "g6", 35, "Buy cheap followers here", linus),
             got(group, "Compose Developers", "g5", 30, "The list keeps its position when you go back.", linus),
             got(ada, "Ada Lovelace", "a1", 12, "Photo · At the lake", ada, "photo"),
             got(grace, "Grace Hopper", "h1", 20, "Voice message", grace, "voice"),
@@ -241,6 +245,18 @@ class WholeAppTest {
             shoot("member")
             back()
             gone("+491510003")
+            // So does a tap on the face beside the message, which has no text of its own.
+            repeat(50) {
+                if (seek("+491510003") != null) return@repeat
+                nodes(requireNotNull(run.uiAutomation.rootInActiveWindow))
+                    .firstOrNull { it.text.isNullOrEmpty() && it.contentDescription?.toString() == "Linus Torvalds" && it.isClickable }
+                    ?.performAction(ACTION_CLICK)
+                delay(300)
+            }
+            await("+491510003")
+            assertNull(seek(words(R.string.peer_no_photo)))
+            back()
+            gone("+491510003")
 
             press("keeps its position", ACTION_LONG_CLICK)
             val reactions = await("👍")
@@ -249,6 +265,16 @@ class WholeAppTest {
             shoot("selected")
             back()
             gone("👍")
+            // This account is an admin of the group, so it can take back what Linus wrote.
+            press("cheap followers", ACTION_LONG_CLICK)
+            press(words(R.string.message_action_delete))
+            await(words(R.string.message_delete_for_everyone))
+            shoot("delete_as_admin")
+            press(words(R.string.message_delete_for_everyone))
+            await(words(R.string.message_deleted))
+            gone("cheap followers")
+            shoot("deleted_as_admin")
+            assertEquals(listOf("$group $linus g6"), removed.toList())
             // Message in the card goes to the chat with that person.
             pressExactly("Linus Torvalds")
             await("+491510003")

@@ -4,8 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class InboxModel(app: Application) : AndroidViewModel(app) {
     private val _error = MutableStateFlow<String?>(null)
@@ -24,6 +26,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal val saves = MediaSaves(app, viewModelScope, linked::find)
+    internal val releases = ReleaseCheck(app, viewModelScope)
     internal val accountSettings = AccountSettings(viewModelScope, session = linked::onlineSession,
         onPreviews = { id, on -> prefsStore.setPreviews(id, on) })
     private val prefsStore = AppPreferencesStore(app)
@@ -400,31 +403,33 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
         val session = writer(key.accountId) ?: return
         val targets = messages.filterNot { it.revoked }
         if (targets.isEmpty()) return
-        run(session, R.string.error_delete_message) {
-            var removedAny = false
-            try {
-                for (message in targets) {
-                    val localOnlyPending = !forEveryone && message.delivery in listOf(Delivery.Pending, Delivery.Failed)
-                    if (account.live && !localOnlyPending) {
-                        val ok = when {
-                            forEveryone -> {
-                                require(message.mine)
-                                signals?.signal(key.chatId, ChatAction.RevokeMessage, ids = message.id) == true
+        run(session, if (forEveryone) R.string.error_delete_everyone else R.string.error_delete_message) {
+            // The answer can take a while. Once confirmed, a delete is finished even if the screen is gone,
+            // or the message would stay here after it went for everyone else.
+            withContext(NonCancellable) {
+                var removedAny = false
+                try {
+                    for (message in targets) {
+                        // What never left the phone only has to go here.
+                        if (account.live && (forEveryone || message.delivery !in listOf(Delivery.Pending, Delivery.Failed))) {
+                            val action = when {
+                                forEveryone && message.mine -> ChatAction.RevokeMessage
+                                forEveryone -> ChatAction.RevokeMemberMessage
+                                message.mine -> ChatAction.DeleteMineForMe
+                                else -> ChatAction.DeleteIncomingForMe
                             }
-                            message.mine -> signals?.signal(key.chatId, ChatAction.DeleteMineForMe, ids = message.id) == true
-                            else -> signals?.signal(key.chatId, ChatAction.DeleteIncomingForMe, sender = message.author, ids = message.id) == true
+                            check(signals?.signal(key.chatId, action, sender = if (message.mine) "" else message.author, ids = message.id) == true)
                         }
-                        check(ok)
+                        write {
+                            if (forEveryone) revokeMessageLocal(key.chatId, message.id)
+                            else hideMessageLocal(key.chatId, message.id)
+                        }
+                        removedAny = true
                     }
-                    write {
-                        if (forEveryone) revokeMessageLocal(key.chatId, message.id)
-                        else hideMessageLocal(key.chatId, message.id)
+                } finally {
+                    if (removedAny && account.live) {
+                        optionalWork("media cleanup") { MediaFiles(getApplication<Application>(), account.id).prune(store) }
                     }
-                    removedAny = true
-                }
-            } finally {
-                if (removedAny && account.live) {
-                    optionalWork("media cleanup") { MediaFiles(getApplication<Application>(), account.id).prune(store) }
                 }
             }
         }

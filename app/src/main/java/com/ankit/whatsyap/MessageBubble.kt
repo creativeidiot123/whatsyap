@@ -67,10 +67,13 @@ internal fun Bubble(
     // A picture, GIF or sticker sits the same small distance from the top and both sides. Words around it keep the usual one.
     val shownKind = message.media?.kind?.takeIf { (it.visual || it == MediaKind.Sticker) && !message.revoked }
     val picture = shownKind != null
+    val sticker = shownKind == MediaKind.Sticker
     val pictureWidth = shownKind?.tileWidth ?: Dp.Unspecified
     val inset = if (picture) Modifier.widthIn(max = pictureWidth).padding(horizontal = 8.dp) else Modifier
     val colors = remember(tint, theme) { tint?.let { theme.insideVividBubble(it) } ?: theme }
     val fill = if (message.mine) colors.outgoingBubble else colors.incomingBubble
+    // A sticker has no bubble. The words around it lie on the wallpaper, so each gets a small plate to stay readable.
+    val plate = if (sticker) Modifier.clip(RoundedCornerShape(WhatsYapRadius.Medium)).background(fill) else Modifier
     val rowTint by animateColorAsState(
         if (highlighted) scheme.primary.copy(alpha = .22f) else Color.Transparent,
         MaterialTheme.motionScheme.defaultEffectsSpec(), label = "row_highlight",
@@ -101,7 +104,7 @@ internal fun Bubble(
             ) {
                 if (sender) {
                     if (last) SenderAvatar(accountId, message.chatId, senderKey, tint!!.scheme,
-                        senderLabel.takeIf { checked == null }, onSelect, profile)
+                        senderLabel, onSelect, profile)
                     else Spacer(Modifier.width(28.dp))
                     Spacer(Modifier.width(6.dp))
                 }
@@ -112,11 +115,13 @@ internal fun Bubble(
                     if (sender && first) SenderName(senderLabel, tint!!.label, admin, profile, onSelect)
                     val shape = expressiveBubbleCorners(message.mine, first, last).toShape()
                     Box {
-                        BubbleColumn(Modifier.clip(shape).background(fill)
+                        BubbleColumn((if (sticker) Modifier else Modifier.clip(shape).background(fill))
                             .then(if (checked == true) Modifier.border(2.dp, scheme.primary, shape) else Modifier)
-                            .then(if (picture) Modifier.padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 8.dp)
-                                else Modifier.padding(horizontal = 12.dp, vertical = 8.dp))) {
-                            if (message.forwarded > 0 && !message.revoked) Row(inset.padding(vertical = if (picture) 4.dp else 0.dp),
+                            .then(if (sticker) Modifier.padding(4.dp)
+                                else if (picture) Modifier.padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 8.dp)
+                                else Modifier.padding(horizontal = 12.dp, vertical = 8.dp)), end = sticker && message.mine) {
+                            if (message.forwarded > 0 && !message.revoked) Row(Modifier.padding(bottom = if (sticker) 4.dp else 0.dp).then(plate).then(inset)
+                                .padding(vertical = if (picture) 4.dp else 0.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Icon(Icons.AutoMirrored.Rounded.Forward, null, Modifier.size(14.dp), tint = colors.textSecondary)
                                 Text(stringResource(if (message.forwarded >= MANY_FORWARDS) R.string.message_forwarded_many
@@ -131,25 +136,22 @@ internal fun Bubble(
                                         onLongClick = onSelect,
                                     )
                                 } else Modifier
-                                Box((if (picture) Modifier.widthIn(max = pictureWidth) else Modifier).then(quoteModifier)) {
+                                Box(plate.then(if (picture) Modifier.widthIn(max = pictureWidth) else Modifier).then(quoteModifier)) {
                                     val who = it.substringBefore(" · ")
                                     Quote(if (who == "You") stringResource(R.string.nav_you) else contacts.displaySender(who),
                                         words.quoteWords(it).plainStyle(contacts), colors)
                                 }
                                 Spacer(Modifier.height(5.dp))
                             }
-                            attachment { if (checked != null) toggle() else onSelect?.invoke() }
+                            CompositionLocalProvider(LocalWaColors provides colors) { attachment { if (checked != null) toggle() else onSelect?.invoke() } }
                             MessageCard(message, contacts, colors, enabled = checked == null, card)
-                            MessageText(message, contacts, colors, links = checked == null,
-                                if (picture) inset.padding(top = 4.dp) else Modifier) {
-                                if (message.delivery == Delivery.Failed) {
-                                    if (onRetry == null) Text(stringResource(R.string.message_status_failed), color = colors.textPrimary)
-                                    else TextButton(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.link_retry), color = colors.textPrimary) }
-                                } else if (message.delivery == Delivery.Unconfirmed) {
-                                    Text(stringResource(R.string.link_uncertain), style = MaterialTheme.typography.labelSmall,
-                                        color = colors.textPrimary)
+                            if (sticker) Box(Modifier.padding(top = 4.dp), Alignment.BottomEnd) {
+                                Column(plate.padding(horizontal = 8.dp, vertical = 2.dp), horizontalAlignment = Alignment.End) {
+                                    SendProblem(message, colors, onRetry)
+                                    MessageMeta(message, colors)
                                 }
-                            }
+                            } else MessageText(message, contacts, colors, links = checked == null,
+                                if (picture) inset.padding(top = 4.dp) else Modifier) { SendProblem(message, colors, onRetry) }
                         }
                     }
                     if (!message.revoked && message.reactions.isNotEmpty()) {
@@ -180,6 +182,17 @@ internal fun Bubble(
 }
 
 @Composable
+private fun SendProblem(message: Message, colors: WaColors, onRetry: (() -> Unit)?) {
+    if (message.delivery == Delivery.Failed) {
+        if (onRetry == null) Text(stringResource(R.string.message_status_failed), color = colors.textPrimary)
+        else TextButton(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.link_retry), color = colors.textPrimary) }
+    } else if (message.delivery == Delivery.Unconfirmed) {
+        Text(stringResource(R.string.link_uncertain), style = MaterialTheme.typography.labelSmall,
+            color = colors.textPrimary)
+    }
+}
+
+@Composable
 private fun SenderName(name: String, color: Color, admin: Boolean, open: (() -> Unit)?, longPress: (() -> Unit)?) {
     Row((if (open == null) Modifier else Modifier.clip(CircleShape).combinedClickable(role = Role.Button,
         onClickLabel = stringResource(R.string.wa_profile), onLongClick = longPress, onClick = open))
@@ -195,7 +208,7 @@ private fun SenderName(name: String, color: Color, admin: Boolean, open: (() -> 
 @Composable
 private fun SenderAvatar(
     accountId: String, chatId: String, name: String, scheme: ColorScheme,
-    photoLabel: String?, longPress: (() -> Unit)?, open: (() -> Unit)?,
+    label: String, longPress: (() -> Unit)?, open: (() -> Unit)?,
 ) {
     val shape = remember(name) {
         when (Math.floorMod(name.hashCode(), 4)) {
@@ -205,7 +218,9 @@ private fun SenderAvatar(
             else -> MaterialShapes.SoftBurst
         }
     }.toShape()
-    PeerAvatar(name, AvatarPlaceholderGlyph.PERSON, 28.dp, Modifier.clip(shape), scheme, accountId, chatId, photoLabel, longPress, open)
+    // Next to a message it only ever opens the profile. Without one a tap does nothing, rather than showing the photo.
+    PeerAvatar(name, AvatarPlaceholderGlyph.PERSON, 28.dp, Modifier.clip(shape), scheme, accountId, chatId,
+        label.takeIf { open != null }, longPress, open)
 }
 
 @Composable
@@ -224,16 +239,39 @@ internal fun Quote(author: String, body: String, colors: WaColors, composer: Boo
 
 private const val LONG_MESSAGE = 3_000
 
-/** A column whose last child, the text with the time, is as wide as the widest thing above it. */
+/** A column whose last child, the text with the time, is as wide as the widest thing above it. With [end] the rest lines up on that side. */
 @Composable
-private fun BubbleColumn(modifier: Modifier, content: @Composable () -> Unit) = Layout(content, modifier) { parts, bounds ->
+private fun BubbleColumn(modifier: Modifier, end: Boolean, content: @Composable () -> Unit) = Layout(content, modifier) { parts, bounds ->
     val loose = bounds.copy(minWidth = 0, minHeight = 0)
     val above = parts.dropLast(1).map { it.measure(loose) }
     val width = maxOf(bounds.minWidth, above.maxOfOrNull { it.width } ?: 0)
     val placed = above + parts.takeLast(1).map { it.measure(loose.copy(minWidth = width)) }
-    layout(placed.maxOfOrNull { it.width } ?: width, placed.sumOf { it.height }) {
+    val total = placed.maxOfOrNull { it.width } ?: width
+    layout(total, placed.sumOf { it.height }) {
         var y = 0
-        for (part in placed) { part.placeRelative(0, y); y += part.height }
+        for (part in placed) { part.placeRelative(if (end) total - part.width else 0, y); y += part.height }
+    }
+}
+
+private fun WaColors.metaInk(message: Message) = if (message.mine && isDark) Color.White.copy(alpha = .66f) else textSecondary
+
+/** The time of a message with its pin, star and ticks. */
+@Composable
+private fun MessageMeta(message: Message, colors: WaColors) {
+    val secondary = colors.metaInk(message)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (message.isPinnedNow()) {
+            Icon(painterResource(R.drawable.ic_pin), null, Modifier.size(11.dp), tint = secondary)
+        }
+        if (message.starred && !message.revoked) {
+            Icon(Icons.Rounded.Star, null, Modifier.size(12.dp), tint = secondary)
+        }
+        if (message.editedAt > 0) Text(stringResource(R.string.message_edited), color = secondary,
+            style = MaterialTheme.typography.labelMedium)
+        Text(clock(message.time), color = secondary, style = MaterialTheme.typography.labelMedium)
+        if (message.mine && message.delivery != Delivery.Failed) {
+            ReceiptGlyph(receiptLevelOf(message.delivery.name), colors.textPrimary, stringResource(message.delivery.label))
+        }
     }
 }
 
@@ -244,7 +282,7 @@ private fun MessageText(
 ) {
     val style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp)
     val probe = rememberTextMeasurer()
-    val secondary = if (message.mine && colors.isDark) Color.White.copy(alpha = .66f) else colors.textSecondary
+    val secondary = colors.metaInk(message)
     val context = LocalContext.current
     val words = LocalResources.current
     val raw = if (message.hasCard()) "" else if (message.media != null && !message.revoked) message.media.caption
@@ -273,20 +311,7 @@ private fun MessageText(
     Layout(content = {
         Text(body, Modifier.mentionChips(body, chip) { laidOut }, color = if (message.revoked) secondary else colors.textPrimary,
             onTextLayout = { laidOut = it }, style = shown)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (message.isPinnedNow()) {
-                Icon(painterResource(R.drawable.ic_pin), null, Modifier.size(11.dp), tint = secondary)
-            }
-            if (message.starred && !message.revoked) {
-                Icon(Icons.Rounded.Star, null, Modifier.size(12.dp), tint = secondary)
-            }
-            if (message.editedAt > 0) Text(stringResource(R.string.message_edited), color = secondary,
-                style = MaterialTheme.typography.labelMedium)
-            Text(clock(message.time), color = secondary, style = MaterialTheme.typography.labelMedium)
-            if (message.mine && message.delivery != Delivery.Failed) {
-                ReceiptGlyph(receiptLevelOf(message.delivery.name), colors.textPrimary, stringResource(message.delivery.label))
-            }
-        }
+        MessageMeta(message, colors)
         Column {
             if (cut) TextButton({ expanded = true }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.message_read_more), color = colors.brightGreen) }
             below()

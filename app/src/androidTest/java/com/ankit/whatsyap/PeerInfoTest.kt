@@ -126,7 +126,13 @@ class PeerInfoTest {
                             Bubble("a", Message(chat.id, "msg", 1, "Hello", "17@lid", Delivery.Incoming),
                                 group = true, first = false, last = true,
                                 contacts = ContactBook(listOf(Contact("17@lid", savedName = "Ana"))),
-                                onRetry = {}, onReply = null, onQuote = {}, onSelect = { events.add("select") })
+                                onRetry = {}, onReply = null, onQuote = {}, onSelect = { events.add("select") },
+                                onSender = { events.add(it) })
+                            // Nobody to open: the face stays silent.
+                            Bubble("a", Message(chat.id, "msg2", 1, "Hey", "18@lid", Delivery.Incoming),
+                                group = true, first = false, last = true,
+                                contacts = ContactBook(listOf(Contact("18@lid", savedName = "Eve"))),
+                                onRetry = {}, onReply = null, onQuote = {})
                             LeaveGroupAction(chat.id) { events.add("leave") }
                             val spec = MediaSpec(MediaKind.Video, "video/mp4", "", 4)
                             MediaRow(listOf(Message(chat.id, "clip", 1, "", "Ana", Delivery.Incoming, media = spec))) {
@@ -139,9 +145,14 @@ class PeerInfoTest {
             await("Garden", click = true)
             await(app.getString(R.string.peer_no_photo))
             await(app.getString(R.string.close), click = true)
+            assertTrue(events.isEmpty())
+            // The face next to a message opens the person's profile, never the photo.
             await("Ana", click = true)
-            await(app.getString(R.string.peer_no_photo))
-            await(app.getString(R.string.close), click = true)
+            withTimeout(5000) { while (events.isEmpty()) delay(100) }
+            delay(500)
+            assertNull(find(requireNotNull(instrumentation.uiAutomation.rootInActiveWindow), app.getString(R.string.peer_no_photo), false))
+            assertEquals("17@lid", events.poll())
+            assertNull(find(requireNotNull(instrumentation.uiAutomation.rootInActiveWindow), "Eve", false))
             assertTrue(events.isEmpty())
             await(app.getString(R.string.media_video), click = true)
             await(app.getString(R.string.peer_leave), click = true)
@@ -207,7 +218,17 @@ class PeerInfoTest {
             withTimeout(10_000) { while (!requests.contains(chat.id to 2)) delay(100) }
             await(app.getString(R.string.close), click = true)
             await(app.getString(R.string.peer_admin))
-            await("Ana", click = true)
+            // A finger on the face, not on the name.
+            await("Ana")
+            delay(700)
+            val name = android.graphics.Rect().also { requireNotNull(find(requireNotNull(instrumentation.uiAutomation.rootInActiveWindow), "Ana", false)).getBoundsInScreen(it) }
+            val face = name.left - 40 * app.resources.displayMetrics.density
+            val down = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                val touch = android.view.MotionEvent.obtain(down, android.os.SystemClock.uptimeMillis(), action, face, name.exactCenterY(), 0)
+                touch.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+                assertTrue(instrumentation.uiAutomation.injectInputEvent(touch, true))
+            }
             await("Member bio")
             await(app.getString(R.string.peer_message), click = true)
             withTimeout(5000) { while (opened.isEmpty()) delay(100) }

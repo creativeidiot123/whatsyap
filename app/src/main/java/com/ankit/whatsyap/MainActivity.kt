@@ -152,7 +152,7 @@ internal fun WhatsYapApp(model: InboxModel = viewModel(), alert: String? = null,
         )
     }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { model.left() }
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { model.returned(); model.expireDue() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { model.returned(); model.expireDue(); model.releases.check() }
 
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val profiles = if (lifecycle.isAtLeast(Lifecycle.State.STARTED)) model.peerProfiles(accounts) else emptyMap()
@@ -268,6 +268,8 @@ internal fun WhatsYapApp(model: InboxModel = viewModel(), alert: String? = null,
                 val feed by model.channels.open.collectAsStateWithLifecycle()
                 PageOver(feed, { it.channel.key }, model.channels::close) { ChannelPage(it, model.channels) }
                 SaveDialog(model.saves)
+                val newer by model.releases.newer.collectAsStateWithLifecycle()
+                newer?.let { ReleaseDialog(it, model.releases.installed, model.releases::answered) }
             }
         }
     }

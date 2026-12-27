@@ -7,7 +7,7 @@ Verified facts about the repo. Owners and rules live in `architecture.md` (kept 
 - **Database:** Room `AccountDatabase`, version 12, one file per linked account. Schemas are exported to `app/schemas/com.ankit.whatsyap.AccountDatabase/`. Shipped files there never change.
 - **Screens:** Jetpack Compose with Material 3, Navigation 3 (1.2.2) for pages and Material Adaptive (1.3.0) for two panes. Versions are set in `app/build.gradle.kts`.
 - **Languages:** English, Arabic, Spanish, French, Italian, Turkish. Every string goes in all six.
-- **Release:** `.github/workflows/release.yml` builds from a tag and takes its notes from `CHANGELOG.md`. It stops if the signing secrets are missing.
+- **Release:** `.github/workflows/release.yml` builds from a tag and takes its notes from `CHANGELOG.md`. It stops if the signing secrets are missing. The app finds a new version through the `releases/latest` link, so an update only reaches people as a full release with a `vX.Y.Z` tag.
 
 ## Checks
 
