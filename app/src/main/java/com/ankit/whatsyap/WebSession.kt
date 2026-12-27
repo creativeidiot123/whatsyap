@@ -625,6 +625,7 @@ internal class WebSession private constructor(
             if (unlink) {
                 SavedFaces.remove(files.cacheDir, accountId)
                 SavedGroups.remove(files.cacheDir, accountId)
+                MediaPictures.clear()
             }
             when (result) {
                 1 -> Shutdown.Closed

@@ -18,7 +18,6 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -34,8 +33,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.scale
 import java.io.ByteArrayOutputStream
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 internal fun ByteArray.base64(): String = Base64.encodeToString(this, Base64.NO_WRAP)
 
@@ -122,17 +119,11 @@ internal fun MediaSample(spec: MediaSpec, file: File, state: DownloadState, erro
         Box(if (cell == null) modifier.aspectRatio(aspect) else modifier, contentAlignment = Alignment.Center) {
             MediaThumbnail(spec, Modifier.fillMaxSize(), ContentScale.Crop)
             val photo = if (ready && spec.kind == MediaKind.Photo) {
-                val bitmap by produceState<Bitmap?>(null, file) {
-                    value = withContext(Dispatchers.IO) {
-                        try { decodePhoto(file, 640) }
-                        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                        catch (_: Exception) { null }
-                    }
-                }
-                bitmap
+                rememberPicture(file to spec.size) { decodePhoto(file, 640) }
             } else null
-            val opacity by animateFloatAsState(if (photo == null) 0f else 1f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "media_reveal")
-            if (photo != null) Image(photo.asImageBitmap(), null, Modifier.fillMaxSize().alpha(opacity), contentScale = ContentScale.Crop)
+            // Only for a picture that has just been read. One that was shown lately is there from the start.
+            val opacity = animateFloatAsState(if (photo == null) 0f else 1f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "media_reveal")
+            if (photo != null) Image(photo.asImageBitmap(), null, Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value }, contentScale = ContentScale.Crop)
             else if (sticker && ready) StickerImage(file, Modifier.fillMaxSize(), round = round)
             else if (!ready || spec.kind == MediaKind.Video) control()
             else Icon(Icons.Rounded.Photo, null)
@@ -166,14 +157,12 @@ internal fun MediaSample(spec: MediaSpec, file: File, state: DownloadState, erro
 
 @Composable
 internal fun MediaThumbnail(spec: MediaSpec, modifier: Modifier, scale: ContentScale = ContentScale.Fit) {
-    val preview by produceState<Bitmap?>(null, spec.preview) {
-        value = withContext(Dispatchers.IO) {
-            val data = spec.previewBytes()
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
-            if (bounds.outMimeType == "image/jpeg" && bounds.outWidth in 1..512 && bounds.outHeight in 1..512)
-                BitmapFactory.decodeByteArray(data, 0, data.size) else null
-        }
+    val preview = if (spec.preview.isEmpty()) null else rememberPicture(spec.preview) {
+        val data = spec.previewBytes()
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+        if (bounds.outMimeType == "image/jpeg" && bounds.outWidth in 1..512 && bounds.outHeight in 1..512)
+            BitmapFactory.decodeByteArray(data, 0, data.size) else null
     }
     preview?.let { Image(it.asImageBitmap(), null, modifier, contentScale = scale) }
 }

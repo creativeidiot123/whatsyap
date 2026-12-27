@@ -175,7 +175,7 @@ fun Conversation(
                 if (searching) highlighted = id
             }, open = searching && !selecting, close = ::closeSearch)
         }
-        ShowHighlighted(highlighted, history, loaded != null, list, keep = { searching }, done = { highlighted = null }) { id ->
+        ShowHighlighted(highlighted, history, folded, loaded != null, list, keep = { searching }, done = { highlighted = null }) { id ->
             // Load exactly as far back as the message is, however old it may be.
             val depth = model.depth(key, id)
             if (depth == null) highlighted = null

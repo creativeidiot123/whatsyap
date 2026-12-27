@@ -9,14 +9,18 @@ import kotlinx.coroutines.flow.first
 /** Scrolls to a message and marks it for a moment. One that isn't loaded yet is asked for with [load]. */
 @Composable
 internal fun ShowHighlighted(
-    id: String?, history: List<Message>, ready: Boolean, list: LazyListState,
+    id: String?, history: List<Message>, folded: Set<String>, ready: Boolean, list: LazyListState,
     keep: () -> Boolean, done: () -> Unit, load: suspend (String) -> Unit,
 ) {
-    LaunchedEffect(id, history.size, ready) {
+    var place = if (id == null) -1 else history.indexOfFirst { it.id == id }
+    // The newest picture of an album shows all of them. The rows of the others are empty.
+    while (place > 0 && history[place].id in folded) place--
+    val index by rememberUpdatedState(place)
+    // Messages that load or arrive on the way don't start it over.
+    LaunchedEffect(id, if (place < 0) history.size else -1, ready) {
         if (id == null || !ready) return@LaunchedEffect
-        val index = history.indexOfFirst { it.id == id }
         if (index < 0) return@LaunchedEffect load(id)
-        list.animateScrollToItem(index)
+        list.glideTo { index }
         if (!keep()) {
             delay(1200)
             done()

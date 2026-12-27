@@ -31,7 +31,7 @@ internal fun LazyListScope.otherGroups(
             Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 6.dp).semantics { heading() },
             color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
     }
-    items(groups, key = { "other/" + it.id }) { group ->
+    items(groups, key = { "other/" + it.id }, contentType = { "other" }) { group ->
         val requested = joins[ThreadKey(community.accountId, group.id)] == GroupJoin.Requested
         OtherGroup(community, group, requested, movingRow()) { open(group) }
     }

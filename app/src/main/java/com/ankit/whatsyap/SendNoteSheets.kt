@@ -190,7 +190,7 @@ internal fun ContactsSheet(state: AccountState, dismiss: () -> Unit, send: (Stri
                     }
                 }
                 val extra = chosen.entries.filter { (phone, _) -> people.none { it.first == phone } }.map { it.key to it.value }
-                items(extra + people, key = { it.first }) { (phone, name) ->
+                items(extra + people, key = { it.first }, contentType = { "person" }) { (phone, name) ->
                     val on = phone in chosen
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(WhatsYapRadius.Large))
                         .toggleable(on, enabled = on || chosen.size < MAX_CARDS, role = Role.Checkbox) {

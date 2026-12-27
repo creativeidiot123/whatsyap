@@ -123,7 +123,7 @@ internal fun StorageSheet(model: InboxModel, accounts: List<AccountState>, close
                         ListItem(content = { Text(stringResource(R.string.storage_other)) },
                             trailingContent = { Text(size(other)) })
                     }
-                    items(data.chats, key = { MediaCache.key(it.account.id, it.key.chatId) }) { row ->
+                    items(data.chats, key = { MediaCache.key(it.account.id, it.key.chatId) }, contentType = { "chat" }) { row ->
                         ListItem(content = { Text(row.title) }, supportingContent = { Text(row.account.label) },
                             leadingContent = { Box(Modifier.size(14.dp).background(
                                 accountColor(row.account) ?: MaterialTheme.colorScheme.outline, CircleShape)) },

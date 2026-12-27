@@ -92,7 +92,7 @@ internal fun StickerSheet(account: String, writer: () -> AccountWriter?, media: 
                 contentPadding = PaddingValues(bottom = 28.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (tab == StickerTab.Gifs) {
                     item { AddTile(Icons.Rounded.Gif, R.string.stickers_gif_pick) { optionalWork("gif picker") { pickGif.launch(arrayOf("image/gif", "video/*")) } } }
-                    items(gifs.orEmpty(), key = { it.chatId + "/" + it.id }) { gif ->
+                    items(gifs.orEmpty(), key = { it.chatId + "/" + it.id }, contentType = { "gif" }) { gif ->
                         Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(WhatsYapRadius.Large)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .combinedClickable(enabled = !busy, role = Role.Button, onClickLabel = stringResource(R.string.stickers_send)) {
                                 send {
@@ -103,7 +103,7 @@ internal fun StickerSheet(account: String, writer: () -> AccountWriter?, media: 
                     }
                 } else {
                     if (tab == StickerTab.All) item { AddTile(Icons.Rounded.Add, R.string.stickers_make) { making = true } }
-                    items(shown.orEmpty(), key = { it.file.name }) { sticker ->
+                    items(shown.orEmpty(), key = { it.file.name }, contentType = { "sticker" }) { sticker ->
                         StickerCell(sticker, !busy, { scope.launch { Stickers.favourite(sticker) } }, { scope.launch { Stickers.delete(sticker) } }) {
                             send { Stickers.stage(context.applicationContext, sticker) }
                         }
