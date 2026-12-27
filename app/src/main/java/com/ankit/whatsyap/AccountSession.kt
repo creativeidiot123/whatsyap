@@ -80,14 +80,15 @@ open class AccountWriter(
         return ThreadKey(account.id, writes.withLock { store.openDirect(Chat(jid, fallback), other) })
     }
 
-    suspend fun send(key: ThreadKey, text: String, reply: String?, forwarded: Int = 0, link: String = "") {
+    /** [keepDraft] is for text that did not come from the chat's own text box. */
+    suspend fun send(key: ThreadKey, text: String, reply: String?, forwarded: Int = 0, link: String = "", keepDraft: Boolean = false) {
         require(key.accountId == account.id)
         require(text.isNotBlank())
         val body = text.trim()
         if (account.live) require(body.encodeToByteArray().size <= 65536)
         writeOutgoing(key.chatId) {
             enqueueMessage(Message(key.chatId, UUID.randomUUID().toString(), clock.now(),
-                body, "You", Delivery.Pending, forwarded = forwarded, link = link), reply, account.live)
+                body, "You", Delivery.Pending, forwarded = forwarded, link = link), reply, account.live, keepDraft)
         }
     }
 

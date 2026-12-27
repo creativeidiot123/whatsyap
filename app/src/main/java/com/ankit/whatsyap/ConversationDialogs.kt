@@ -132,7 +132,10 @@ internal fun ConversationSelectionBar(
         onShare = if (joinedText.isNotEmpty()) ({
             if (joinedText.isNotBlank()) {
                 val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, joinedText)
-                try { context.startActivity(Intent.createChooser(intent, null)) } catch (_: Exception) { }
+                // Forward is the way to another chat here, with its limits and its label.
+                val chooser = Intent.createChooser(intent, null)
+                    .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(context, MainActivity::class.java)))
+                try { context.startActivity(chooser) } catch (_: Exception) { }
             }
             clearSelection()
         }) else null,
