@@ -139,7 +139,6 @@ internal fun WhatsYapApp(model: InboxModel = viewModel(), alert: String? = null,
     val actions = remember(model) {
         InboxActions(
             pin = model::pin,
-            pinAll = model::pinAll,
             archiveAll = model::archiveAll,
             muteAll = model::muteAll,
             setReadAll = model::setChatsRead,
@@ -212,8 +211,8 @@ internal fun WhatsYapApp(model: InboxModel = viewModel(), alert: String? = null,
                                                 (source.account.id != owner.account.id || it.chat.id != current.id) }
                                         }
                                         Conversation(model, owner, current, unread, screen == nav.stack.last() && !storage && !picker && story == null,
-                                            { nav.leave(screen) }, { picker = true }, nav::openChat,
-                                            target.takeIf { thread == active }, { target = null }, nav.visits.takeIf { thread == nav.chat })
+                                            { nav.leave(screen) }, { picker = true }, { nav.openChat(it) },
+                                            target.takeIf { thread == active }, { target = null }, nav.visits.takeIf { thread == nav.chat }, nav.place)
                                     }
                                 }
                             }

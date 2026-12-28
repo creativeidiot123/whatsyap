@@ -57,7 +57,6 @@
     <string name="error_load">No se pudieron cargar los mensajes.</string>
     <string name="error_read_status">No se pudo actualizar el estado de lectura. Comprueba tu conexión.</string>
     <string name="error_status">No se pudo actualizar el estado. Comprueba tu conexión.</string>
-    <string name="error_pin_chat">No se pudo fijar o desfijar el chat. Comprueba tu conexión.</string>
     <string name="error_archive">No se pudo archivar o desarchivar el chat. Comprueba tu conexión.</string>
     <string name="error_mute">No se pudieron cambiar las notificaciones de este chat. Comprueba tu conexión.</string>
     <string name="error_clear">No se pudo vaciar el chat. Comprueba tu conexión.</string>

@@ -57,7 +57,6 @@
     <string name="error_load">Couldn’t load messages.</string>
     <string name="error_read_status">Couldn’t update read status. Check your connection.</string>
     <string name="error_status">Couldn’t update the status. Check your connection.</string>
-    <string name="error_pin_chat">Couldn’t pin or unpin the chat. Check your connection.</string>
     <string name="error_archive">Couldn’t archive or unarchive the chat. Check your connection.</string>
     <string name="error_mute">Couldn’t change notifications for this chat. Check your connection.</string>
     <string name="error_clear">Couldn’t clear the chat. Check your connection.</string>

@@ -57,7 +57,6 @@
     <string name="error_load">Impossibile caricare i messaggi.</string>
     <string name="error_read_status">Impossibile aggiornare lo stato di lettura. Controlla la connessione.</string>
     <string name="error_status">Impossibile aggiornare lo stato. Controlla la connessione.</string>
-    <string name="error_pin_chat">Impossibile fissare o sbloccare la chat. Controlla la connessione.</string>
     <string name="error_archive">Impossibile archiviare o ripristinare la chat. Controlla la connessione.</string>
     <string name="error_mute">Impossibile modificare le notifiche di questa chat. Controlla la connessione.</string>
     <string name="error_clear">Impossibile svuotare la chat. Controlla la connessione.</string>

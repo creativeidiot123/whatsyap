@@ -410,8 +410,6 @@ pub extern "system" fn Java_com_ankit_whatsyap_WebNative_signal(
                     7 => client.chatstate().send_recording(&chat).await.is_ok(),
                     1 => client.chatstate().send_composing(&chat).await.is_ok(),
                     2 => client.chatstate().send_paused(&chat).await.is_ok(),
-                    3 => client.chat_actions().pin_chat(&chat).await.is_ok(),
-                    4 => client.chat_actions().unpin_chat(&chat).await.is_ok(),
                     5 => client.presence().subscribe(chat).await.is_ok(),
                     30 => client.presence().unsubscribe(&chat).await.is_ok(),
                     8 => client

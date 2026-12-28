@@ -25,6 +25,7 @@ data class Chat(
     @ColumnInfo(defaultValue = "0") val readThrough: Long = 0,
     @ColumnInfo(defaultValue = "0") val metadataOnly: Boolean = false,
     @ColumnInfo(defaultValue = "0") val clearedThrough: Long = 0,
+    // Not used any more. It ordered the pins that came from WhatsApp.
     @ColumnInfo(defaultValue = "0") val pinAt: Long = 0,
     @ColumnInfo(defaultValue = "0") val muteAt: Long = 0,
     @ColumnInfo(defaultValue = "0") val archiveAt: Long = 0,
@@ -38,7 +39,14 @@ data class Chat(
     @ColumnInfo(defaultValue = "0") val timerAt: Long = 0,
     @ColumnInfo(defaultValue = "0") val locked: Boolean = false,
     @ColumnInfo(defaultValue = "0") val lockAt: Long = 0,
-)
+    // A group pinned inside its community. [pinned] is its pin in Chats.
+    @ColumnInfo(defaultValue = "0") val communityPinned: Boolean = false,
+) {
+    fun pinnedIn(place: PinPlace) = if (place == PinPlace.Communities) communityPinned else pinned
+}
+
+/** The lists a chat can be pinned in. Each has its own pins, which stay in this app. */
+enum class PinPlace { Chats, Communities }
 
 // The inbox preview is read from the newest visible message, never stored a second time.
 data class ChatSummary(

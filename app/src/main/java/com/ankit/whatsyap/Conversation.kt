@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
 fun Conversation(
     model: InboxModel, state: AccountState, chat: Chat, unread: Int, active: Boolean,
     back: () -> Unit, picker: () -> Unit, open: (ThreadKey) -> Unit,
-    target: String? = null, targetShown: () -> Unit = {}, visit: Int? = null,
+    target: String? = null, targetShown: () -> Unit = {}, visit: Int? = null, place: PinPlace = PinPlace.Chats,
 ) {
     val key = ThreadKey(state.account.id, chat.id)
     val readOnly = state.readOnly(chat.id)
@@ -170,7 +170,7 @@ fun Conversation(
                 clearSelection = { selection = emptyList() }, reply = ::setReply)
         }) { ConversationHeader(model, key, chat, state, unread, activity,
             history, details, caller, dialogs, back = { if (searching) closeSearch() else back() }, leave = back, picker = picker,
-            search = { if (searching) closeSearch() else searching = true }, mute = ::toggleMute) }
+            search = { if (searching) closeSearch() else searching = true }, mute = ::toggleMute, place = place) }
         AnimatedVisibility(searching && !selecting, enter = unfold(), exit = fold()) {
             ChatSearch(query, { model.searchChat(key, it) }, jump = { id ->
                 if (searching) highlighted = id
@@ -284,7 +284,7 @@ fun Conversation(
     Section {
         if (dialogs.info && active) {
             ConversationInfo(model, state, chat, activity, history, readOnly, caller, dialogs, open,
-                jump = { highlighted = it }, search = { searching = true }, toggleMute = ::toggleMute)
+                jump = { highlighted = it }, search = { searching = true }, toggleMute = ::toggleMute, place = place)
         }
         if (active) dialogs.member?.let { MemberDialog(model, state, chat, it, dialogs, open) }
         ChatDialogHost(model, key, chat, dialogs, back)

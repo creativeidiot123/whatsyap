@@ -15,7 +15,7 @@ object SystemClock : Clock {
 }
 
 enum class ChatAction {
-    Recording, Played, Read, Typing, Paused, Pin, Unpin, Subscribe,
+    Recording, Played, Read, Typing, Paused, Subscribe,
     Archive, Unarchive, Mute, Unmute, MarkChatRead, MarkChatUnread,
     ClearChat, DeleteChat, MuteStatus, UnmuteStatus,
     DeleteMineForMe, DeleteIncomingForMe, RevokeMessage, RevokeMemberMessage,

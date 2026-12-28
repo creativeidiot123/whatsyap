@@ -67,7 +67,7 @@ class WholeAppTest {
         // WhatsApp answers a question about someone right away: a group with a number, a person with a time.
         override suspend fun signal(chat: String, action: ChatAction, sender: String, ids: String): Boolean {
             if (action == ChatAction.RevokeMemberMessage) removed += "$chat $sender $ids"
-            if (action == ChatAction.Archive || action == ChatAction.Unarchive || action == ChatAction.Pin) sent += chat to action
+            if (action == ChatAction.Archive || action == ChatAction.Unarchive) sent += chat to action
             if (action == ChatAction.Subscribe) {
                 chats.follow(chat)
                 typing.tryEmit(
@@ -335,18 +335,50 @@ class WholeAppTest {
             assertTrue(top(await("Chess Club")) < top(await(words(R.string.community_other_groups))))
             withTimeout(15_000) { while (stopped.size < 3) delay(100) }
 
-            // WhatsApp unpins what is archived. Undo has to bring the pin back too.
-            val walks = ThreadKey(account.id, "2@g.us")
+            // Pinned from here, by the row and from the open chat, the group is pinned in its community only.
             val model = androidx.lifecycle.ViewModelProvider(activity)[InboxModel::class.java]
+            suspend fun pins(chats: Boolean, community: Boolean) = withTimeout(15_000) {
+                while (store.find(group)!!.run { pinned to communityPinned } != chats to community) delay(50)
+            }
+            press("Compose Developers", ACTION_LONG_CLICK, last = true)
+            press(words(R.string.chat_action_pin))
+            pins(chats = false, community = true)
+            await(words(R.string.message_info_pinned))
+            shoot("community_pinned")
+            press("Compose Developers", last = true)
+            await(words(R.string.chat_input_placeholder))
+            press(words(R.string.home_menu), last = true)
+            press(words(R.string.chat_action_unpin))
+            pins(chats = false, community = false)
+            press(words(R.string.home_menu), last = true)
+            press(words(R.string.chat_action_pin))
+            pins(chats = false, community = true)
+            back()
+            await(words(R.string.nav_communities))
+            store.pinInCommunity(group, false)
+            // The same group opened from Chats is pinned in Chats only.
+            press(words(R.string.nav_chats), last = true)
+            press("The list keeps its position")
+            await(words(R.string.chat_input_placeholder))
+            press(words(R.string.home_menu), last = true)
+            press(words(R.string.chat_action_pin))
+            pins(chats = true, community = false)
+            back()
+            await("At the lake")
+            store.pin(group, false)
+
+            // Archiving and undoing it leave the pin alone.
+            val walks = ThreadKey(account.id, "2@g.us")
             store.pin(walks.chatId, true)
-            withTimeout(15_000) { while (model.accounts.value.flatMap { it.summaries }.none { it.chat.id == walks.chatId && it.chat.pinned }) delay(50) }
             run.runOnMainSync { model.archiveAll(listOf(walks), true) }
             withTimeout(15_000) { while (model.extras.undo.value == null) delay(50) }
-            store.pin(walks.chatId, false)
-            assertTrue(store.find(walks.chatId)!!.archived)
+            assertTrue(store.find(walks.chatId)!!.run { archived && pinned })
+            // Undo looks at what is on screen, so wait until the archived chat shows there.
+            withTimeout(15_000) { while (model.accounts.value.flatMap { it.summaries }.none { it.chat.id == walks.chatId && it.chat.archived }) delay(50) }
             run.runOnMainSync { model.undoArchive() }
-            withTimeout(15_000) { while (store.find(walks.chatId)!!.run { archived || !pinned }) delay(50) }
-            assertEquals(listOf(ChatAction.Archive, ChatAction.Pin), sent.filter { it.first == walks.chatId }.map { it.second })
+            withTimeout(15_000) { while (store.find(walks.chatId)!!.archived) delay(50) }
+            assertTrue(store.find(walks.chatId)!!.pinned)
+            assertEquals(listOf(ChatAction.Archive, ChatAction.Unarchive), sent.filter { it.first == walks.chatId }.map { it.second })
             store.pin(walks.chatId, false)
             press(words(R.string.nav_you), last = true)
             await(words(R.string.starred_title))

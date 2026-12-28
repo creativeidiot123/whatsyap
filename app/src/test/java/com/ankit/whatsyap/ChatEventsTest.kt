@@ -227,6 +227,9 @@ class ChatEventsTest {
     fun version7DatabaseUpgradesWithContactsTable() = verifyUpgrade(7)
 
     @Test
+    fun version12KeepsPinsInBothLists() = verifyUpgrade(12)
+
+    @Test
     fun version11DropsOnlyPlannedMessages() = verifyUpgrade(11)
 
     @Test
@@ -294,6 +297,9 @@ class ChatEventsTest {
                         "VALUES ('15550001111@s.whatsapp.net', 'Migrated Alice', 0, 0, 0, 0, '', NULL, 1)"
                 )
             }
+            if (version == 12) for ((id, pinned, parent) in listOf(Triple("in", 1, "hub"), Triple("loose", 1, ""), Triple("plain", 0, "hub")))
+                db.execSQL("INSERT INTO Chat (id, title, groupChat, pinned, unread, updated, draft, parentGroupId, pinAt) " +
+                    "VALUES ('$id', '$id', 1, $pinned, 0, 5, '', '$parent', 7)")
             db.version = version
         }
 
@@ -311,6 +317,9 @@ class ChatEventsTest {
             assertEquals("Migrated Alice", contact.savedName)
             assertTrue(contact.saved)
         }
+        if (version == 12) assertEquals(listOf(true to true, true to false, false to false),
+            listOf("in", "loose", "plain").map { id -> store.find(id)!!.let { it.pinned to it.communityPinned } })
+        assertFalse(store.find("c")!!.run { pinned || communityPinned })
         if (version >= 10) store.status("s")!!.let {
             assertEquals(listOf("old update", 0, Delivery.Incoming, "", null), listOf(it.text, it.font, it.delivery, it.viewers, it.media))
         }

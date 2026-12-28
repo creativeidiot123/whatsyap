@@ -329,8 +329,7 @@ internal val ChatAction.code: Int get() = when (this) {
     ChatAction.Read -> 0
     ChatAction.Typing -> 1
     ChatAction.Paused -> 2
-    ChatAction.Pin -> 3
-    ChatAction.Unpin -> 4
+    // 3 and 4 pinned a chat in WhatsApp.
     ChatAction.Subscribe -> 5
     ChatAction.Played -> 6
     ChatAction.Recording -> 7

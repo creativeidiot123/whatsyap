@@ -57,7 +57,6 @@
     <string name="error_load">Mesajlar yüklenemedi.</string>
     <string name="error_read_status">Okundu durumu güncellenemedi. Bağlantını kontrol et.</string>
     <string name="error_status">Durum güncellenemedi. Bağlantını kontrol et.</string>
-    <string name="error_pin_chat">Sohbet sabitlenemedi veya sabitlemesi kaldırılamadı. Bağlantını kontrol et.</string>
     <string name="error_archive">Sohbet arşivlenemedi veya arşivden çıkarılamadı. Bağlantını kontrol et.</string>
     <string name="error_mute">Bu sohbetin bildirimleri değiştirilemedi. Bağlantını kontrol et.</string>
     <string name="error_clear">Sohbet temizlenemedi. Bağlantını kontrol et.</string>

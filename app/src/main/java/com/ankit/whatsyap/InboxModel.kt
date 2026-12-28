@@ -272,25 +272,15 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     fun pinCommunity(key: ThreadKey, fallbackTitle: String = "") =
         write(key.accountId) { toggleCommunityPin(key.chatId, fallbackTitle) }
 
-    fun pin(key: ThreadKey) {
-        val session = writer(key.accountId) ?: return
-        if (!session.account.live) {
-            write(key.accountId) { togglePin(key.chatId) }
-            return
-        }
-        run(session, R.string.error_pin_chat) {
-            val value = !(store.find(key.chatId)?.pinned ?: return@run)
-            check(signals?.signal(key.chatId, if (value) ChatAction.Pin else ChatAction.Unpin) == true)
-            write { pin(key.chatId, value) }
+    /** Pins belong to this app, so WhatsApp is not told about them. */
+    fun pin(keys: List<ThreadKey>, pinned: Boolean, place: PinPlace) {
+        for ((accountId, group) in keys.distinct().groupBy { it.accountId }) write(accountId) {
+            for (key in group) when (place) {
+                PinPlace.Chats -> pin(key.chatId, pinned)
+                PinPlace.Communities -> pinInCommunity(key.chatId, pinned)
+            }
         }
     }
-
-    fun pinAll(keys: List<ThreadKey>, pinned: Boolean) = runChatBatch(
-        keys = keys,
-        failure = R.string.error_pin_chat,
-        remote = { chatId -> signals?.signal(chatId, if (pinned) ChatAction.Pin else ChatAction.Unpin) == true },
-        local = { chatId -> pin(chatId, pinned) },
-    )
 
     fun archiveAll(keys: List<ThreadKey>, archived: Boolean) = archive(keys, archived, undoable = true)
 
@@ -298,15 +288,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     fun undoArchive() {
         val last = extras.undo.value ?: return
         extras.forgetUndo()
-        archive((last.keys - last.pinned).toList(), !last.archived, undoable = false)
-        val now = SystemClock.now()
-        // Pinning takes a chat out of the archive too, for WhatsApp in the same step.
-        runChatBatch(
-            keys = last.pinned.toList(),
-            failure = R.string.error_archive,
-            remote = { chatId -> signals?.signal(chatId, ChatAction.Pin) == true },
-            local = { chatId -> setArchivedLocal(chatId, false, now); pin(chatId, true) },
-        )
+        archive(last.keys.toList(), !last.archived, undoable = false)
     }
 
     private fun archive(keys: List<ThreadKey>, archived: Boolean, undoable: Boolean) {
@@ -320,7 +302,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
             local = { chatId -> setArchivedLocal(chatId, archived, now) },
             afterEach = { key ->
                 if (archived) cancelAlert(key)
-                if (undoable) extras.moved(key, archived, known[key]?.pinned == true)
+                if (undoable) extras.moved(key, archived)
             },
         )
     }

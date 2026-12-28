@@ -59,7 +59,7 @@ internal fun ChatHeader(
     back: () -> Unit, picker: () -> Unit, info: () -> Unit, search: () -> Unit,
     voice: () -> Unit, video: () -> Unit, pin: () -> Unit, mute: () -> Unit,
     archive: () -> Unit, markUnread: () -> Unit, clear: () -> Unit, delete: () -> Unit,
-    retention: () -> Unit,
+    retention: () -> Unit, pinned: Boolean = chat.pinned,
 ) {
     val colors = MaterialTheme.colorScheme
     val muted = chat.isMutedNow()
@@ -135,7 +135,7 @@ internal fun ChatHeader(
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text(stringResource(if (chat.pinned) R.string.chat_action_unpin else R.string.chat_action_pin)) },
+                        text = { Text(stringResource(if (pinned) R.string.chat_action_unpin else R.string.chat_action_pin)) },
                         onClick = { menu = false; pin() },
                         leadingIcon = { Icon(painterResource(R.drawable.ic_pin), null) },
                     )

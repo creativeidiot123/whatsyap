@@ -56,13 +56,13 @@ internal fun rememberChatDialogs(key: ThreadKey): ChatDialogs =
 internal fun ConversationHeader(
     model: InboxModel, key: ThreadKey, chat: Chat, state: AccountState, unread: Int, activity: String?,
     history: List<Message>, details: PeerDetails?, caller: CallActions?, dialogs: ChatDialogs,
-    back: () -> Unit, leave: () -> Unit, picker: () -> Unit, search: () -> Unit, mute: () -> Unit,
+    back: () -> Unit, leave: () -> Unit, picker: () -> Unit, search: () -> Unit, mute: () -> Unit, place: PinPlace,
 ) = ChatHeader(chat, state, unread, activity, history, details,
     back = back, picker = picker, info = { dialogs.info = true }, search = search,
     voice = { caller?.voice?.invoke() }, video = { caller?.video?.invoke() },
-    pin = { model.pin(key) }, mute = mute, archive = { model.archiveAll(listOf(key), !chat.archived) },
+    pin = { model.pin(listOf(key), !chat.pinnedIn(place), place) }, mute = mute, archive = { model.archiveAll(listOf(key), !chat.archived) },
     markUnread = { model.setChatsRead(listOf(key), read = false); leave() },
-    clear = { dialogs.clear = true }, delete = { dialogs.delete = true }, retention = { dialogs.retention = true })
+    clear = { dialogs.clear = true }, delete = { dialogs.delete = true }, retention = { dialogs.retention = true }, pinned = chat.pinnedIn(place))
 
 /** Compiles its content as a method of its own. The layouts around it are inlined into the caller. */
 @Composable
@@ -151,7 +151,7 @@ internal fun ConversationSelectionBar(
 internal fun ConversationInfo(
     model: InboxModel, state: AccountState, chat: Chat, activity: String?, history: List<Message>, readOnly: Boolean,
     caller: CallActions?, dialogs: ChatDialogs,
-    open: (ThreadKey) -> Unit, jump: (String) -> Unit, search: () -> Unit, toggleMute: () -> Unit,
+    open: (ThreadKey) -> Unit, jump: (String) -> Unit, search: () -> Unit, toggleMute: () -> Unit, place: PinPlace,
 ) {
     val key = ThreadKey(state.account.id, chat.id)
     val shared by remember(key) { model.sharedMedia(key) }.collectAsStateWithLifecycle(null)
@@ -171,7 +171,8 @@ internal fun ConversationInfo(
         onCallVoice = caller?.voice,
         onCallVideo = caller?.video,
         onSearch = search,
-        onPin = { model.pin(key) },
+        onPin = { model.pin(listOf(key), !chat.pinnedIn(place), place) },
+        pinned = chat.pinnedIn(place),
         onMuteToggle = toggleMute,
         onArchiveToggle = { model.archiveAll(listOf(key), !chat.archived) },
         onRetention = if (state.account.live) ({ dialogs.retention = true }) else null,

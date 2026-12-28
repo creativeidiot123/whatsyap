@@ -25,8 +25,7 @@ internal fun Chat.isMutedNow(now: Long = SystemClock.now()): Boolean =
     mutedUntil == Long.MAX_VALUE || mutedUntil > now
 
 internal data class InboxActions(
-    val pin: (ThreadKey) -> Unit,
-    val pinAll: (List<ThreadKey>, Boolean) -> Unit,
+    val pin: (List<ThreadKey>, Boolean, PinPlace) -> Unit,
     val archiveAll: (List<ThreadKey>, Boolean) -> Unit,
     val muteAll: (List<ThreadKey>, Long) -> Unit,
     val setReadAll: (List<ThreadKey>, Boolean) -> Unit,
@@ -49,9 +48,10 @@ internal fun ChatSelectionBar(
     onClearChat: (() -> Unit)?,
     onDeleteChats: () -> Unit,
     allowArchive: Boolean = true,
+    place: PinPlace = PinPlace.Chats,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val anyUnpinned = selectedRows.any { !it.chat.pinned }
+    val anyUnpinned = selectedRows.any { !it.chat.pinnedIn(place) }
     val allMuted = selectedRows.all { it.chat.isMutedNow() }
     val allArchived = selectedRows.all { it.chat.archived }
     val anyUnread = selectedRows.any { it.chat.unread > 0 }
@@ -226,6 +226,7 @@ internal fun ChatInfoSheet(
     onDeleteChat: () -> Unit,
     onDismiss: () -> Unit,
     activity: String? = null,
+    pinned: Boolean = chat.pinned,
 ) {
     val scheme = MaterialTheme.colorScheme
     val muted = chat.isMutedNow()
@@ -241,7 +242,7 @@ internal fun ChatInfoSheet(
                 InfoActionRow(
                     first = true,
                     icon = { Icon(painterResource(R.drawable.ic_pin), null) },
-                    label = stringResource(if (chat.pinned) R.string.chat_action_unpin else R.string.chat_action_pin),
+                    label = stringResource(if (pinned) R.string.chat_action_unpin else R.string.chat_action_pin),
                     onClick = { onDismiss(); onPin() },
                 )
                 InfoActionRow(

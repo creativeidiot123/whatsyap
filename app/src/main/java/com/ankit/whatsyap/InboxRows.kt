@@ -99,7 +99,7 @@ fun communities(
                     .map { InboxRow(state.account, it, state.online, state.contacts) }
                     .sortedWith(
                         compareBy<InboxRow> { state.readOnly(it.chat.id) }
-                            .thenByDescending { it.chat.pinned }
+                            .thenByDescending { it.chat.communityPinned }
                             .thenByDescending { it.chat.updated }
                             .thenBy { it.account.id }
                             .thenBy { it.chat.id }

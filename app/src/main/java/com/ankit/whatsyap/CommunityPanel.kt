@@ -92,8 +92,7 @@ internal fun CommunityGroupsPanel(
                 selectedRows = selectedRows,
                 onClearSelection = onClearSelection,
                 onPinToggle = {
-                    val targetPin = selectedRows.any { !it.chat.pinned }
-                    actions.pinAll(selectedRows.filter { it.chat.pinned != targetPin }.map { it.key }, targetPin)
+                    actions.pin(selectedRows.map { it.key }, selectedRows.any { !it.chat.communityPinned }, PinPlace.Communities)
                     onClearSelection()
                 },
                 onMuteToggle = {
@@ -118,6 +117,7 @@ internal fun CommunityGroupsPanel(
                 onClearChat = if (selectedRows.size == 1) ({ clearTarget = selectedRows.single().key }) else null,
                 onDeleteChats = { deleteTargets = selectedRows.map { it.key } },
                 allowArchive = false,
+                place = PinPlace.Communities,
             )
         }) {
             Column(
@@ -232,7 +232,7 @@ internal fun CommunityGroupsPanel(
                     modifier = movingRow(),
                     onOpen = { if (selectedRows.isEmpty()) onOpenGroup(row.key) else onToggleSelectGroup(row.key) },
                     onSelect = { onToggleSelectGroup(row.key) },
-                    onTogglePin = { actions.pin(row.key) },
+                    onTogglePin = { actions.pin(listOf(row.key), !row.chat.communityPinned, PinPlace.Communities) },
                 )
             }
             otherGroups(community.key, others, joins, onOpenOther)
@@ -341,7 +341,7 @@ private fun CommunityGroupRow(
         unread -> scheme.primary.copy(alpha = 0.10f)
         else -> Color.Transparent
     }
-    val pinActionLabel = stringResource(if (chat.pinned) R.string.chat_action_unpin else R.string.chat_action_pin)
+    val pinActionLabel = stringResource(if (chat.communityPinned) R.string.chat_action_unpin else R.string.chat_action_pin)
     val announcementLabel = stringResource(R.string.community_announcements)
     val offline = stringResource(R.string.home_offline)
 
@@ -416,7 +416,7 @@ private fun CommunityGroupRow(
                     Spacer(Modifier.width(4.dp))
                     Icon(Icons.AutoMirrored.Rounded.VolumeOff, stringResource(R.string.chat_muted_label), Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
                 }
-                if (chat.pinned) {
+                if (chat.communityPinned) {
                     Spacer(Modifier.width(4.dp))
                     Icon(painterResource(R.drawable.ic_pin), stringResource(R.string.message_info_pinned), Modifier.size(14.dp), tint = scheme.onSurfaceVariant)
                 }

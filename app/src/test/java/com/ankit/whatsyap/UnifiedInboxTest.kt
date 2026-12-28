@@ -135,7 +135,7 @@ class UnifiedInboxTest {
         val summary = db.summaries().first().single { it.chat.id == group }
         assertEquals("Ada" to "New", summary.lastAuthor to summary.lastText)
         db.markRead(group)
-        db.togglePin(group)
+        db.pin(group, true)
         assertEquals(0, db.find(group)?.unread)
         assertTrue(db.find(group)!!.pinned)
         assertEquals(3, store(work).find(group)?.unread)

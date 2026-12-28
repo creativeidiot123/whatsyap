@@ -193,8 +193,7 @@ internal fun Inbox(
                 selectedRows = selectedRows,
                 onClearSelection = { selectedKeys = emptySet() },
                 onPinToggle = {
-                    val targetPin = selectedRows.any { !it.chat.pinned }
-                    actions.pinAll(selectedRows.filter { it.chat.pinned != targetPin }.map { it.key }, targetPin)
+                    actions.pin(selectedRows.map { it.key }, selectedRows.any { !it.chat.pinned }, PinPlace.Chats)
                     selectedKeys = emptySet()
                 },
                 onMuteToggle = {

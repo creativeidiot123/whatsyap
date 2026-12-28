@@ -99,6 +99,18 @@ class AppNavTest {
         assertEquals(nav.stack, AppNav.Saver.restore(checkNotNull(saved))?.stack)
     }
 
+    @Test fun aChatRemembersTheListItWasOpenedFrom() {
+        fun restored(nav: AppNav) = AppNav.Saver.restore(checkNotNull(with(AppNav.Saver) { SaverScope { true }.save(nav) }))!!
+        val nav = AppNav()
+        nav.openChat(one, PinPlace.Communities)
+        assertEquals(PinPlace.Communities, restored(nav).place)
+        assertEquals(nav.stack, restored(nav).stack)
+        // Another way in, such as a notification, is not the community any more.
+        nav.openChat(one)
+        assertEquals(PinPlace.Chats, nav.place)
+        assertEquals(PinPlace.Chats, restored(nav).place)
+    }
+
     @Test fun aPageWithNothingToShowWaits() {
         val stack = listOf(Screen.Home, Screen.Chat(one), Screen.AccountPage("b"))
         assertEquals(stack, stack.ready(listOf(account(one), account(two))))

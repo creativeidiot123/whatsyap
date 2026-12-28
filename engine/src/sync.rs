@@ -228,12 +228,6 @@ impl Incoming {
                 l.timestamp.as_millis(),
                 l.action.locked.unwrap_or(false).to_string(),
             ),
-            Event::PinUpdate(p) => (
-                &p.jid,
-                10,
-                p.timestamp.as_millis(),
-                p.action.pinned.unwrap_or(false).to_string(),
-            ),
             Event::MarkChatAsReadUpdate(r) => (
                 &r.jid,
                 11,
