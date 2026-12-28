@@ -203,7 +203,7 @@ class ChatScrollTest {
 
             // To the message above a very long one, which alone is higher than a few screens.
             page = listOf(message("long"), message("quoted")) + all
-            settle()
+            settle(120)
             goTo(0)
             val climb = scope.launch { list.glideTo { 1 } }
             var climbed = 0
