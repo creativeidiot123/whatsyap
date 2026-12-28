@@ -7,6 +7,7 @@
 **A Material 3 Expressive client for WhatsApp, designed to be safe and ban-resistant.**
 
 [![Download](https://img.shields.io/github/v/release/creativeidiot123/whatsyap?style=for-the-badge&label=Download&labelColor=10382F&color=1E9E4A)](https://github.com/creativeidiot123/whatsyap/releases/latest)
+[![Total downloads](https://img.shields.io/github/downloads/creativeidiot123/whatsyap/total?style=for-the-badge&label=Downloads&labelColor=10382F&color=1E9E4A)](https://github.com/creativeidiot123/whatsyap/releases)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-1E9E4A?style=for-the-badge&labelColor=10382F)](#install)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1E9E4A?style=for-the-badge&labelColor=10382F)](LICENSE)
 [![Join us on Telegram](https://img.shields.io/badge/Telegram-Join%20us-1E9E4A?style=for-the-badge&labelColor=10382F)](https://t.me/+Wu6uhWnoOWxlOTQ1)
