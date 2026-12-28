@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="filter_new">Nouveau filtre</string>
+    <string name="filter_edit">Modifier le filtre</string>
+    <string name="filter_list_note">Faites glisser pour changer l\'ordre. Désactivez ce qui ne vous sert pas.</string>
+    <string name="filter_name">Nom</string>
+    <string name="filter_show">Afficher</string>
+    <string name="filter_kind_all">Toutes les discussions</string>
+    <string name="filter_kind_picked">Seulement celles que je choisis</string>
+    <string name="filter_unread_only">Discussions non lues uniquement</string>
+    <string name="filter_skip_muted">Exclure les discussions en sourdine</string>
+    <string name="filter_not_muted">Hors sourdine</string>
+    <string name="filter_always">Toujours afficher</string>
+    <string name="filter_never">Ne jamais afficher</string>
+    <string name="filter_none_picked">Aucune</string>
+    <string name="filter_need_name">Donnez un nom au filtre</string>
+    <string name="filter_need_chat">Choisissez au moins une discussion</string>
+    <string name="filter_delete">Supprimer le filtre</string>
+    <string name="filter_delete_ask">Supprimer ce filtre ?</string>
+    <string name="filter_delete_note">Vos discussions restent en place.</string>
+    <string name="filter_hide">Masquer des filtres</string>
+    <string name="filter_empty">Aucune discussion dans ce filtre</string>
+    <string name="filter_account_note">Uniquement les discussions de ce compte</string>
+    <string name="filter_account_gone">Compte non associé</string>
+    <string name="filter_archived_note">Apparaît quand vous avez des discussions archivées</string>
+    <string name="filter_move_up">Monter</string>
+    <string name="filter_move_down">Descendre</string>
+    <plurals name="filter_chat_count">
+        <item quantity="one">%1$d discussion</item>
+        <item quantity="many">%1$d discussions</item>
+        <item quantity="other">%1$d discussions</item>
+    </plurals>
+    <plurals name="filter_matches">
+        <item quantity="one">Affiche %1$d discussion en ce moment</item>
+        <item quantity="many">Affiche %1$d discussions en ce moment</item>
+        <item quantity="other">Affiche %1$d discussions en ce moment</item>
+    </plurals>
+</resources>

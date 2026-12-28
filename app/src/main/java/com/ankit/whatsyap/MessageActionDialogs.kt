@@ -1,7 +1,7 @@
 package com.ankit.whatsyap
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -227,28 +228,29 @@ internal fun ChatPickerSheet(
                 items(targets, key = { it.account.id + "/" + it.chat.id }) { row ->
                     val chosen = row.key in picked
                     val room = chosen || limit.allows(picked.size + 1, groups + if (row.chat.groupChat) 1 else 0)
-                    ListItem(
-                        content = { Text(row.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = if (states.size > 1) ({ Text(row.account.label) }) else null,
-                        leadingContent = {
-                            Avatar(
-                                if (row.chat.groupChat) row.chat.id else row.contacts.canonicalKey(row.chat.id),
-                                40,
-                                group = row.chat.groupChat, accountId = row.account.id,
-                            )
-                        },
-                        trailingContent = {
-                            Checkbox(checked = chosen, onCheckedChange = null, enabled = room)
-                        },
-                        colors = ListItemDefaults.colors(
-                            containerColor = if (chosen) colors.primaryContainer.copy(alpha = 0.35f) else androidx.compose.ui.graphics.Color.Transparent,
-                        ),
-                        modifier = Modifier.clickable(enabled = room) {
-                            selection = if (chosen) picked - row.key else picked + row.key
-                        },
-                    )
+                    ChatChoice(row, chosen, room, states.size > 1) { selection = if (chosen) picked - row.key else picked + row.key }
                 }
             }
         }
     }
 }
+
+/** One chat in a list to choose from. */
+@Composable
+internal fun ChatChoice(row: InboxRow, chosen: Boolean, enabled: Boolean, showAccount: Boolean, toggle: () -> Unit) = ListItem(
+    content = { Text(row.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    supportingContent = if (showAccount) ({ Text(row.account.label) }) else null,
+    leadingContent = {
+        Avatar(
+            if (row.chat.groupChat) row.chat.id else row.contacts.canonicalKey(row.chat.id),
+            40,
+            group = row.chat.groupChat, accountId = row.account.id,
+        )
+    },
+    trailingContent = { Checkbox(checked = chosen, onCheckedChange = null, enabled = enabled) },
+    colors = ListItemDefaults.colors(
+        containerColor = if (chosen) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            else androidx.compose.ui.graphics.Color.Transparent,
+    ),
+    modifier = Modifier.toggleable(chosen, enabled, Role.Checkbox) { toggle() },
+)

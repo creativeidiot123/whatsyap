@@ -240,7 +240,9 @@ internal class LinkSlot(
             WebState.StorageFailure, WebState.PairFailed, WebState.Closed, is WebState.Exited -> LinkPhase.Failed
             else -> LinkPhase.Empty
         }
-        when (web.unlink()) {
+        val ended = web.unlink()
+        if (ended != Shutdown.Failed) host?.accountUnlinked(index)
+        when (ended) {
             Shutdown.Closed -> LinkPhase.Unlinked
             Shutdown.LocalOnly -> LinkPhase.LocalOnly
             Shutdown.Failed -> LinkPhase.Failed
@@ -333,6 +335,7 @@ internal class LinkSlot(
             var removed = false
             try {
                 removed = retire()
+                if (removed) host?.accountUnlinked(index)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: LinkageError) {

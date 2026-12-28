@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="filter_new">New filter</string>
+    <string name="filter_edit">Edit filter</string>
+    <string name="filter_list_note">Drag to change the order. Switch off what you don\'t need.</string>
+    <string name="filter_name">Name</string>
+    <string name="filter_show">Show</string>
+    <string name="filter_kind_all">All chats</string>
+    <string name="filter_kind_picked">Only chats I pick</string>
+    <string name="filter_unread_only">Only unread chats</string>
+    <string name="filter_skip_muted">Leave out muted chats</string>
+    <string name="filter_not_muted">Not muted</string>
+    <string name="filter_always">Always show</string>
+    <string name="filter_never">Never show</string>
+    <string name="filter_none_picked">None</string>
+    <string name="filter_need_name">Give the filter a name</string>
+    <string name="filter_need_chat">Pick at least one chat</string>
+    <string name="filter_delete">Delete filter</string>
+    <string name="filter_delete_ask">Delete this filter?</string>
+    <string name="filter_delete_note">Your chats stay where they are.</string>
+    <string name="filter_hide">Hide from filters</string>
+    <string name="filter_empty">No chats in this filter</string>
+    <string name="filter_account_note">Only this account\'s chats</string>
+    <string name="filter_account_gone">Account not linked</string>
+    <string name="filter_archived_note">Appears when you have archived chats</string>
+    <string name="filter_move_up">Move up</string>
+    <string name="filter_move_down">Move down</string>
+    <plurals name="filter_chat_count">
+        <item quantity="one">%1$d chat</item>
+        <item quantity="other">%1$d chats</item>
+    </plurals>
+    <plurals name="filter_matches">
+        <item quantity="one">Shows %1$d chat now</item>
+        <item quantity="other">Shows %1$d chats now</item>
+    </plurals>
+</resources>

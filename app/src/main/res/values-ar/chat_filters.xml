@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="filter_new">فلتر جديد</string>
+    <string name="filter_edit">تعديل الفلتر</string>
+    <string name="filter_list_note">اسحب لتغيير الترتيب. أوقف ما لا تحتاج إليه.</string>
+    <string name="filter_name">الاسم</string>
+    <string name="filter_show">عرض</string>
+    <string name="filter_kind_all">كل الدردشات</string>
+    <string name="filter_kind_picked">الدردشات التي أختارها فقط</string>
+    <string name="filter_unread_only">غير المقروءة فقط</string>
+    <string name="filter_skip_muted">استبعاد الدردشات المكتومة</string>
+    <string name="filter_not_muted">غير مكتومة</string>
+    <string name="filter_always">عرض دائمًا</string>
+    <string name="filter_never">عدم العرض أبدًا</string>
+    <string name="filter_none_picked">لا شيء</string>
+    <string name="filter_need_name">أدخل اسمًا للفلتر</string>
+    <string name="filter_need_chat">اختر دردشة واحدة على الأقل</string>
+    <string name="filter_delete">حذف الفلتر</string>
+    <string name="filter_delete_ask">هل تريد حذف هذا الفلتر؟</string>
+    <string name="filter_delete_note">ستبقى دردشاتك في مكانها.</string>
+    <string name="filter_hide">إخفاء من الفلاتر</string>
+    <string name="filter_empty">لا توجد دردشات في هذا الفلتر</string>
+    <string name="filter_account_note">دردشات هذا الحساب فقط</string>
+    <string name="filter_account_gone">حساب غير مرتبط</string>
+    <string name="filter_archived_note">يظهر عند وجود دردشات مؤرشفة</string>
+    <string name="filter_move_up">نقل لأعلى</string>
+    <string name="filter_move_down">نقل لأسفل</string>
+    <plurals name="filter_chat_count">
+        <item quantity="zero">لا دردشات</item>
+        <item quantity="one">دردشة واحدة</item>
+        <item quantity="two">دردشتان</item>
+        <item quantity="few">%1$d دردشات</item>
+        <item quantity="many">%1$d دردشة</item>
+        <item quantity="other">%1$d دردشة</item>
+    </plurals>
+    <plurals name="filter_matches">
+        <item quantity="zero">لا يعرض أي دردشة الآن</item>
+        <item quantity="one">يعرض دردشة واحدة الآن</item>
+        <item quantity="two">يعرض دردشتين الآن</item>
+        <item quantity="few">يعرض %1$d دردشات الآن</item>
+        <item quantity="many">يعرض %1$d دردشة الآن</item>
+        <item quantity="other">يعرض %1$d دردشة الآن</item>
+    </plurals>
+</resources>

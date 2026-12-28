@@ -28,6 +28,7 @@ class WebApp : Application() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     internal val sessions by lazy { LinkedAccounts(this, scope, host) }
     internal val host by lazy { WebHost(this, scope) }
+    internal val filters by lazy { ChatFilterStore(this) }
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
@@ -198,6 +199,8 @@ internal class WebHost(private val app: Application, private val scope: Coroutin
     fun accountRecovered(slot: Int) = optionalWork("account alert") {
         app.getSystemService(NotificationManager::class.java)?.cancel(accountTag(slot), ACCOUNT_NOTIFICATION)
     }
+
+    fun accountUnlinked(slot: Int) = optionalWork("filter cleanup") { (app as WebApp).filters.forget("web-$slot-") }
 
     private fun accountTag(slot: Int) = "whatsyap.account.$slot"
 

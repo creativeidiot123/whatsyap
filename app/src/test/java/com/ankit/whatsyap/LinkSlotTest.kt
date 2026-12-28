@@ -166,7 +166,7 @@ class LinkSlotTest {
             var blocked = true
             var retired = 0
             var allowed = false
-            val slot = LinkSlot(app, 2, this, retire = { retired++; allowed }) { block ->
+            val slot = LinkSlot(app, 2, this, (app as WebApp).host, retire = { retired++; allowed }) { block ->
                 if (blocked) throw SlotBlocked()
                 block(web)
             }
@@ -174,15 +174,20 @@ class LinkSlotTest {
             slot.status.first { it.phase == LinkPhase.Blocked }
             slot.open(false)
             assertEquals(LinkPhase.Blocked, slot.status.value.phase)
+            val filters = (app as WebApp).filters
+            filters.change(emptyList()) { it.with(ChatFilter("own/gone", "Mine", always = setOf(ThreadKey(web.accountId, chat)))) }
+            fun picked() = filters.state.value.single { it.id == "own/gone" }.always.size
             slot.remove()
             slot.status.first { it.phase == LinkPhase.Blocked }
             assertEquals(1, retired)
+            assertEquals(1, picked())
             allowed = true
             blocked = false
             slot.remove()
             slot.remove()
             slot.status.first { it.phase == LinkPhase.Empty }
             assertEquals(2, retired)
+            assertEquals(0, picked())
             slot.remove()
             assertEquals(2, retired)
             slot.open(false)
@@ -547,7 +552,7 @@ class LinkSlotTest {
         withTimeout(15000) {
             val a = Fake(0)
             val b = Fake(1)
-            val first = LinkSlot(app, 0, this) { it(a) }
+            val first = LinkSlot(app, 0, this, (app as WebApp).host) { it(a) }
             val second = LinkSlot(app, 1, this) { it(b) }
             first.open(false)
             second.open(false)
@@ -588,10 +593,13 @@ class LinkSlotTest {
             assertEquals(3, a.sends) // Tried once more by itself before giving up.
             assertEquals(Delivery.Unconfirmed, a.store.message(chat, pending.id)?.delivery)
             assertEquals(0, b.sends)
+            val filters = (app as WebApp).filters
+            filters.change(emptyList()) { it.with(ChatFilter("own/test", "Mine", always = setOf(key, key.copy(accountId = b.accountId)))) }
             first.stop(true)
             first.stop(true)
             first.status.first { it.phase == LinkPhase.LocalOnly }
             assertEquals(1, a.logouts)
+            assertEquals(setOf(key.copy(accountId = b.accountId)), filters.state.value.first().always)
             assertNull(first.inbox.value)
             assertNotNull(second.writer)
             b.callbacks.update(5, Long.MAX_VALUE, "")

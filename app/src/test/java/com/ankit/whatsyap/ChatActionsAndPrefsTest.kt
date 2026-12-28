@@ -114,16 +114,13 @@ class ChatActionsAndPrefsTest {
         val first = AppPreferencesStore(context)
         assertEquals(AppThemePreference.SYSTEM, first.state.value.theme)
         assertTrue(first.state.value.haptics)
-        assertFalse(first.state.value.showUnreadFilter)
 
         first.setTheme(AppThemePreference.AMOLED)
         first.setHaptics(false)
-        first.setShowUnreadFilter(true)
 
         val reloaded = AppPreferencesStore(context)
         assertEquals(AppThemePreference.AMOLED, reloaded.state.value.theme)
         assertFalse(reloaded.state.value.haptics)
-        assertTrue(reloaded.state.value.showUnreadFilter)
     }
 
     @Test
