@@ -34,7 +34,7 @@ For an `x86_64` emulator and instrumentation tests:
 ```powershell
 .\engine\build-android.ps1 -Abi x86_64
 .\gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --console=plain
-adb install -r app/build/outputs/apk/debug/WhatsYap-1.0.0-universal-debug.apk
+adb install -r app/build/outputs/apk/debug/WhatsYap-1.1.0-universal-debug.apk
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w -e class com.ankit.whatsyap.WebSessionTest com.ankit.whatsyap.test/androidx.test.runner.AndroidJUnitRunner
 
