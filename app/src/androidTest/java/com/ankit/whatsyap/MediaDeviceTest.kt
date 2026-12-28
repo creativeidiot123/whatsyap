@@ -88,13 +88,24 @@ class MediaDeviceTest {
             assertTrue(spec.seconds >= 1)
             assertTrue(spec.size > 0)
             if (spec.kind == MediaKind.Voice) {
-                val magic = ByteArray(4)
-                file.inputStream().use { it.read(magic) }
-                assertEquals("OggS", magic.decodeToString())
+                assertEquals(file.length(), spec.size)
+                // Pages of a second instead of one for every 20 ms, and the last one is marked.
+                val raw = file.readBytes()
+                val pages = (0..raw.size - 27).filter { raw.decodeToString(it, it + 4) == "OggS" }
+                assertTrue("${pages.size}", pages.size in 4..8)
+                assertEquals(4, raw[pages.last() + 5].toInt())
+                // Longer pages must not make jumping within the note miss by more than one of them.
+                val extractor = android.media.MediaExtractor()
+                try {
+                    extractor.setDataSource(file.path)
+                    extractor.selectTrack(0)
+                    extractor.seekTo(2_000_000, android.media.MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+                    assertTrue("${extractor.sampleTime}", extractor.sampleTime in 950_000L..3_050_000L)
+                } finally { extractor.release() }
             }
             player.setDataSource(file.path)
             player.prepare()
-            assertTrue(player.duration > 0)
+            assertTrue("${player.duration}", player.duration in 2_500..5_000)
         } finally {
             player.release()
             file?.delete()
