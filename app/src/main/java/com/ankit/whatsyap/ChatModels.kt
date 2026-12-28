@@ -104,6 +104,8 @@ data class Message(
     // Who chose what in a poll, and the preview of a link. MessageExtras reads both.
     @ColumnInfo(defaultValue = "") val votes: String = "",
     @ColumnInfo(defaultValue = "") val link: String = "",
+    // The number WhatsApp refused it with, or HELD_BACK. 0 when it wasn't refused, or gave no number.
+    @ColumnInfo(defaultValue = "0") val refusal: Int = 0,
 ) {
     val noteCode get() = note.substringBefore('\n')
     /** A line about the group itself, not something a person wrote. */
@@ -177,7 +179,8 @@ sealed interface ChatEvent {
     data class ReadHere(val chat: String, val alias: String?, val id: String) : ChatEvent
     data class MemberReceipt(val chat: String, val id: String, val member: String, val read: Boolean,
         val at: Long, val others: Int) : ChatEvent
-    data class Progress(val chatId: String, val alias: String?, val id: String, val level: Delivery) : ChatEvent
+    data class Progress(val chatId: String, val alias: String?, val id: String, val level: Delivery,
+        val refusal: Int = 0) : ChatEvent
     data class StatusPosted(val status: Status) : ChatEvent
     /** A null emoji is a view. An empty one takes a like back. */
     data class StatusSeen(val id: String, val by: String, val emoji: String?, val at: Long) : ChatEvent

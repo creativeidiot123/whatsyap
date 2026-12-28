@@ -595,3 +595,16 @@ fn reaction_and_pin_in_chat_encode_dedicated_records() {
     batch.push(&info(), &ephemeral_react, None, "").unwrap();
     assert_eq!(batch.count, 5);
 }
+
+#[test]
+fn a_refused_message_carries_the_number_and_other_levels_carry_none() {
+    let chat: Jid = "456@s.whatsapp.net".parse().unwrap();
+    let mut refused = Batch::default();
+    refused.outcome(&chat, "", "x", 6, 463).unwrap();
+    assert_eq!(refused.bytes[..2], [6, 0]);
+    assert_eq!(refused.bytes[2..10], [0; 8]);
+    assert_eq!(refused.bytes[10..18], 463i64.to_be_bytes());
+    let mut sent = Batch::default();
+    sent.level(&chat, "", "x", 3).unwrap();
+    assert_eq!(sent.bytes[2..18], [0; 16]);
+}

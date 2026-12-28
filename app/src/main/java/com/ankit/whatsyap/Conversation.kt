@@ -214,6 +214,7 @@ fun Conversation(
                         else Bubble(state.account.id, shown, chat.groupChat, first, last,
                             contacts = state.contacts,
                             highlighted = highlighted in ids,
+                            newChatsUntil = state.newChatsUntil,
                             onRetry = if (readOnly) null else ({
                                 (album ?: listOf(message)).filter { it.delivery == Delivery.Failed }.forEach { model.retry(key, it.id) }
                             }),

@@ -204,16 +204,24 @@ abstract class ChatStore : ExtraStore() {
 
     // Late acknowledgements cannot downgrade a receipt, confirm a queued item or revive a revoke.
     @Query("""
-        UPDATE Message SET delivery = :level
+        UPDATE Message SET delivery = :level, refusal = :refusal
         WHERE (chatId = :chat OR chatId = :alias) AND id = :id AND NOT revoked AND (
             (delivery = 'Unconfirmed' AND :level IN ('Sent', 'Delivered', 'Read', 'Failed')) OR
             (delivery = 'Sent' AND :level IN ('Delivered', 'Read')) OR
             (delivery = 'Delivered' AND :level = 'Read'))
     """)
-    protected abstract suspend fun progress(chat: String, alias: String?, id: String, level: Delivery)
+    protected abstract suspend fun progress(chat: String, alias: String?, id: String, level: Delivery, refusal: Int = 0)
 
-    @Query("UPDATE Message SET delivery = 'Pending', expiresAt = NULL WHERE chatId = :chatId AND id = :id AND delivery = 'Failed' AND NOT revoked")
+    @Query("UPDATE Message SET delivery = 'Pending', expiresAt = NULL, refusal = 0 WHERE chatId = :chatId AND id = :id AND delivery = 'Failed' AND NOT revoked")
     abstract suspend fun retry(chatId: String, id: String)
+
+    @Query("UPDATE Message SET delivery = 'Failed', refusal = :refusal WHERE chatId = :chatId AND id = :id AND delivery = 'Pending'")
+    abstract suspend fun holdBack(chatId: String, id: String, refusal: Int)
+
+    /** Whether anything ever went back or forth in this chat, as far as this phone knows. Disappearing messages leave only their timer. */
+    @Query("""SELECT EXISTS(SELECT 1 FROM Message WHERE chatId = :chat AND delivery NOT IN ('Pending','Unconfirmed','Failed'))
+        OR EXISTS(SELECT 1 FROM Chat WHERE id = :chat AND (clearedThrough > 0 OR timer > 0 OR timerAt > 0))""")
+    abstract suspend fun hasTalked(chat: String): Boolean
 
     @Query("UPDATE Chat SET metadataOnly = 0, updated = MAX(updated, :time), unread = unread + :unread WHERE id = :id")
     protected abstract suspend fun bump(id: String, time: Long, unread: Int)
@@ -250,7 +258,7 @@ abstract class ChatStore : ExtraStore() {
     @Query("""
         UPDATE Message SET text = '', media = NULL, quote = NULL, quoteId = NULL, expiresAt = NULL,
             revoked = 1, readState = 0, starred = 0, pinnedUntil = 0, reactions = '',
-            note = '', editedAt = 0, forwarded = 0, votes = '', link = '', hidden = hidden OR :hide
+            note = '', editedAt = 0, forwarded = 0, votes = '', link = '', refusal = 0, hidden = hidden OR :hide
         WHERE chatId = :chatId AND id = :id
     """)
     protected abstract suspend fun clear(chatId: String, id: String, hide: Boolean = false): Int
@@ -542,7 +550,7 @@ abstract class ChatStore : ExtraStore() {
                 if (upTo >= (find(key)?.readThrough ?: 0L)) remoteRead(key, upTo, read = true)
             }
             is ChatEvent.MemberReceipt -> memberReceipt(event)
-            is ChatEvent.Progress -> progress(event.chatId, event.alias, event.id, event.level)
+            is ChatEvent.Progress -> progress(event.chatId, event.alias, event.id, event.level, event.refusal)
             is ChatEvent.Received -> {
                 val key = thread(event.message.chatId, event.alias)
                 var message = if (key == event.message.chatId) event.message else event.message.copy(chatId = key)

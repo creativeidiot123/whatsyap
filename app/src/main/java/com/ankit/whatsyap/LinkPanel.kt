@@ -45,6 +45,27 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @Composable
+internal fun linkWords(status: LinkStatus): String {
+    val until = status.until.takeIf { it > SystemClock.now() }?.let { momentWords(it) }
+    return if (until != null) stringResource(when (status.phase) {
+        LinkPhase.Cooling -> R.string.link_wait_until
+        LinkPhase.Online -> R.string.link_online_no_new_chats
+        else -> R.string.link_offline_no_new_chats
+    }, until) else stringResource(when (status.phase) {
+        LinkPhase.Online -> R.string.link_online
+        LinkPhase.Offline -> R.string.home_offline
+        LinkPhase.Cooling -> R.string.link_wait
+        LinkPhase.Outdated -> R.string.link_outdated
+        LinkPhase.Unlinked -> R.string.link_removed
+        LinkPhase.LocalOnly -> R.string.link_local_only
+        LinkPhase.Blocked -> R.string.link_signed_out
+        LinkPhase.Failed -> R.string.link_error
+        LinkPhase.Unavailable -> R.string.link_unavailable
+        else -> R.string.account_loading
+    })
+}
+
+@Composable
 internal fun LinkPanel(linked: LinkedAccounts) {
     val slots by linked.links.collectAsStateWithLifecycle()
     val limited by linked.host.limited.collectAsStateWithLifecycle()
@@ -63,18 +84,7 @@ internal fun LinkPanel(linked: LinkedAccounts) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.link_account, index + 1), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(when (status.phase) {
-                    LinkPhase.Online -> R.string.link_online
-                    LinkPhase.Offline -> R.string.home_offline
-                    LinkPhase.Cooling -> R.string.link_wait
-                    LinkPhase.Outdated -> R.string.link_outdated
-                    LinkPhase.Unlinked -> R.string.link_removed
-                    LinkPhase.LocalOnly -> R.string.link_local_only
-                    LinkPhase.Blocked -> R.string.link_signed_out
-                    LinkPhase.Failed -> R.string.link_error
-                    LinkPhase.Unavailable -> R.string.link_unavailable
-                    else -> R.string.account_loading
-                }), style = MaterialTheme.typography.bodySmall)
+                Text(linkWords(status), style = MaterialTheme.typography.bodySmall)
             }
             when (status.phase) {
                 LinkPhase.Online, LinkPhase.Offline -> TextButton({ selected = index }, shapes = ButtonDefaults.shapes()) {

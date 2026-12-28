@@ -193,14 +193,16 @@ internal fun decodeBatch(bytes: ByteArray): List<ChatEvent>? {
             return@repeat
         }
         if (kind in 3..6) {
-            if (version != 2 || time != 0L || expiry != 0L || text.isNotEmpty() || sender.isNotEmpty()) return null
+            // A failed message carries the number WhatsApp refused it with.
+            if (version != 2 || time != 0L || expiry !in (if (kind == 6) 0L..0xffffL else 0L..0L) ||
+                text.isNotEmpty() || sender.isNotEmpty()) return null
             val level = when (kind) {
                 3 -> Delivery.Sent
                 4 -> Delivery.Delivered
                 5 -> Delivery.Read
                 else -> Delivery.Failed
             }
-            events.add(ChatEvent.Progress(chat, alias, id, level))
+            events.add(ChatEvent.Progress(chat, alias, id, level, expiry.toInt()))
             return@repeat
         }
         if (time <= 0 || (expiry != 0L && expiry <= time)) return null
