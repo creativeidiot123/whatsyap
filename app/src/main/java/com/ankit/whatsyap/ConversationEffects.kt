@@ -3,7 +3,10 @@ package com.ankit.whatsyap
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 
 /** Where a message is shown. A picture inside a group has no row of its own: the group is at the row of its newest one. */
@@ -25,7 +28,8 @@ internal fun ShowHighlighted(
     LaunchedEffect(id, if (place < 0) history.size else -1, ready) {
         if (id == null || !ready) return@LaunchedEffect
         if (index < 0) return@LaunchedEffect load(id)
-        list.glideTo { index }
+        try { list.glideTo { index } }
+        catch (_: CancellationException) { currentCoroutineContext().ensureActive() } // A finger on the list ends the way there, not the mark.
         if (!keep()) {
             delay(1200)
             done()

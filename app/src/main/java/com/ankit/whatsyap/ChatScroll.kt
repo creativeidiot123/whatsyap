@@ -200,6 +200,7 @@ internal suspend fun LazyListState.glideTo(row: () -> Int) = scroll {
     val rows = LazyLayoutScrollScope(this@glideTo, this)
     var speed = 0f
     var travelled = 0f
+    var skipped = false
     eachFrame { seconds ->
         val index = row()
         if (index !in 0 until rows.itemCount) return@eachFrame false
@@ -222,12 +223,14 @@ internal suspend fun LazyListState.glideTo(row: () -> Int) = scroll {
         val step = left - next
         speed = faster
         travelled += step
-        // From far away it sets off over the messages on screen, then skips the middle at full speed.
-        if (end == null && abs(way) > 2.5f * page && travelled > page / 2) {
+        // From far away it sets off over the messages on screen, then skips the middle at full speed. Only once: next to
+        // a very long message the target is still far away after that, and it would skip to the same place forever.
+        if (!skipped && end == null && abs(way) > 2.5f * page && travelled > page / 2) {
             val shown = layoutInfo.visibleItemsInfo
             val height = shown.sumOf { it.size }.coerceAtLeast(1) / shown.size.coerceAtLeast(1).toFloat()
             val short = (page / height).roundToInt().coerceAtLeast(1)
             rows.snapToItem((if (ahead) index - short else index + short).coerceIn(0, rows.itemCount - 1), 0)
+            skipped = true
             true
         } else {
             scrollBy(if (ahead) step else -step)

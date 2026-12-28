@@ -191,6 +191,28 @@ class ChatScrollTest {
             folded = emptySet()
             goTo(0)
 
+            // A finger on the list ends the way to a message, and its mark still goes.
+            jump = "m100"
+            repeat(6) { frame() }
+            assertTrue(list.isScrollInProgress)
+            val touch = scope.launch { list.scroll(MutatePriority.UserInput) { awaitCancellation() } }
+            frame()
+            touch.cancel()
+            unmarked(3)
+            assertEquals(null, at("m100"))
+
+            // To the message above a very long one, which alone is higher than a few screens.
+            page = listOf(message("long"), message("quoted")) + all
+            settle()
+            goTo(0)
+            val climb = scope.launch { list.glideTo { 1 } }
+            var climbed = 0
+            while (climb.isActive) { assertTrue("Never ends", climbed++ < 200); frame() }
+            assertEquals(0, at("quoted"))
+            page = all
+            repeat(3) { frame() }
+            goTo(0)
+
             // A message arrives at the bottom: the chat moves up to it in small steps, and it never counts as away.
             page = listOf(message("new")) + page
             val way = ArrayList<Int>()
