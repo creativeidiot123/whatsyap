@@ -162,7 +162,7 @@ internal fun decodeBatch(bytes: ByteArray): List<ChatEvent>? {
         if (when {
             content -> group and 4 != 0
             kind == 2 || kind == 14 -> group > 7
-            kind == 18 -> group != 0 && group != 2
+            kind == 18 -> group and 6 != group
             else -> group > (if (kind == 68) 3 else 1)
         }) return null
         val groupChat = group and 1 != 0
@@ -214,7 +214,7 @@ internal fun decodeBatch(bytes: ByteArray): List<ChatEvent>? {
                 val color = alias?.toLongOrNull()?.toInt()?.takeIf { it != 0 } ?: STATUS_COLOR
                 events.add(ChatEvent.StatusPosted(Status(id, if (mine) "You" else sender, text, color or OPAQUE, time,
                     minOf(time + STATUS_LIFETIME, expiry.takeIf { it > 0 } ?: Long.MAX_VALUE), media = media,
-                    delivery = if (mine) Delivery.Sent else Delivery.Incoming)))
+                    seen = group and 4 != 0, delivery = if (mine) Delivery.Sent else Delivery.Incoming)))
             }
         } else if (kind == 14) {
             if (sender.isEmpty()) return null

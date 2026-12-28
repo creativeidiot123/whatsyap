@@ -327,7 +327,7 @@ impl Batch {
     }
 
     pub(super) fn contact(&mut self, frame: ContactFrame<'_>) -> HookResult {
-        if !(frame.jid.is_pn() || frame.jid.is_lid()) {
+        if !(frame.jid.is_pn() || frame.jid.is_lid()) || frame.jid.user.is_empty() {
             return Ok(());
         }
         let saved = trim_bounded(frame.saved_name, 256);

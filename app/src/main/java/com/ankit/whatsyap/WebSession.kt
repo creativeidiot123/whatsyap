@@ -115,6 +115,11 @@ internal class WebCallbacks(store: ChatStore? = null) {
         if (previous == WebState.Closed || previous == WebState.StorageFailure ||
             previous is WebState.Restricted || previous == WebState.PairFailed ||
             previous == WebState.Outdated || previous is WebState.Exited) return
+        // The engine usually asks for it again, so it may still arrive. If it doesn't, nothing else shows that it is missing.
+        if (code == 27) {
+            android.util.Log.w("WhatsYap", if (deadline == 1L) "A status came without its content" else "A status could not be opened yet")
+            return
+        }
         if (code in 20..25) {
             val event = when (code) {
                 20 -> PeerActivity.Offline
