@@ -156,8 +156,8 @@ class ContactsTest {
 
         val rows = inbox(listOf(state), null)
         assertEquals("Maya Patel", rows.single().displayTitle)
-        assertEquals(1, filterRows(rows, Filter.All, "maya").size)
-        assertEquals(1, filterRows(rows, Filter.All, "5551234").size)
+        assertEquals(1, filterRows(rows, ChatFilter.All, "maya").size)
+        assertEquals(1, filterRows(rows, ChatFilter.All, "5551234").size)
 
         val status = statusThreads(listOf(state)).single()
         assertEquals("Maya Patel", status.displayAuthor)
@@ -222,8 +222,8 @@ class ContactsTest {
         val state = AccountState(account, true, dao.summaries().first(), dao.statuses().first(), contacts = book)
         val rows = inbox(listOf(state), null)
         // Searching raw JID domain tokens must not falsely match DMs.
-        assertTrue(filterRows(rows, Filter.All, "lid").isEmpty())
-        assertTrue(filterRows(rows, Filter.All, "whatsapp").isEmpty())
+        assertTrue(filterRows(rows, ChatFilter.All, "lid").isEmpty())
+        assertTrue(filterRows(rows, ChatFilter.All, "whatsapp").isEmpty())
         // Both PN and LID statuses for Maya collapse into one thread.
         val threads = statusThreads(listOf(state))
         assertEquals(1, threads.size)

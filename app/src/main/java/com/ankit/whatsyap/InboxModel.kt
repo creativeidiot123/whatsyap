@@ -39,7 +39,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
         if (!show) MessageAlerts.forget(getApplication())
     }
     fun setQuietClosedChats(on: Boolean) = prefsStore.setQuietClosedChats(on)
-    fun setShowUnreadFilter(show: Boolean) = prefsStore.setShowUnreadFilter(show)
+    internal val filters = (app as WebApp).filters
     val accounts = linked.accounts
         .onEach(accountSettings::retainAccounts)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

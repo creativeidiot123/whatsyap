@@ -132,6 +132,7 @@ internal fun WhatsYapApp(model: InboxModel = viewModel(), alert: String? = null,
     }
     val error by model.error.collectAsStateWithLifecycle()
     val prefs by model.prefs.collectAsStateWithLifecycle()
+    val filters by model.filters.state.collectAsStateWithLifecycle()
     val unlocked by model.unlocked.collectAsStateWithLifecycle()
     // The message a search result points at, until the conversation has scrolled to it.
     var target by remember { mutableStateOf<String?>(null) }
@@ -189,7 +190,7 @@ internal fun WhatsYapApp(model: InboxModel = viewModel(), alert: String? = null,
                                         openAccountSettings = { nav.open(Screen.AccountPage(it)) }, tool = { tool = it },
                                         accountSettings = model.accountSettings,
                                         change = change,
-                                        onSetShowUnread = model::setShowUnreadFilter,
+                                        filters = filters, changeFilters = { edit -> model.filters.change(accounts.map { it.account.id }, edit) },
                                         findMessages = model::searchAll,
                                         openMessage = { key, id -> target = id; nav.openChat(key) },
                                         unlocked = unlocked, unlock = model::unlockChats,

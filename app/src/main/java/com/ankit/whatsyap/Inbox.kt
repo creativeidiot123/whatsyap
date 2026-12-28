@@ -132,7 +132,7 @@ internal fun Inbox(
     accounts: List<AccountState>, selected: String?, select: (String?) -> Unit,
     picker: () -> Unit, actions: InboxActions, activeThread: ThreadKey?, settings: () -> Unit,
     storage: () -> Unit, prefs: AppPrefs, onSetTheme: (AppThemePreference) -> Unit,
-    onSetShowUnread: (Boolean) -> Unit,
+    filters: List<ChatFilter>, changeFilters: ((List<ChatFilter>) -> List<ChatFilter>) -> Unit,
     open: (ThreadKey) -> Unit, direct: suspend (String, String) -> ThreadKey?,
     openContact: suspend (ContactPickerItem) -> ThreadKey? = { item ->
         item.existingChatId?.let { ThreadKey(item.account.id, it) }
@@ -145,20 +145,34 @@ internal fun Inbox(
     val search = rememberTextFieldState()
     val query = search.text.toString()
     var searching by rememberSaveable { mutableStateOf(false) }
-    var filter by rememberSaveable { mutableStateOf(Filter.All) }
-    val showUnread = prefs.showUnreadFilter
+    val filterRow = remember(filters, accounts) { filterRow(filters, accounts.map { it.account.id }) }
+    var filterId by rememberSaveable { mutableStateOf(ChatFilter.All.id) }
+    // A filter that was deleted while it was on leaves the whole inbox. So does one that can't show the account chosen
+    // since, here or by a notification, because the list would only look empty.
+    val filter = if (filterId == ChatFilter.Locked.id) ChatFilter.Locked
+        else filterRow.find { it.id == filterId && (selected == null || !it.editable || it.reaches(selected)) } ?: ChatFilter.All
+    LaunchedEffect(filter.id, filterId) { filterId = filter.id }
+    fun pick(next: ChatFilter) {
+        filterId = if (next.id == filterId) ChatFilter.All.id else next.id
+        // A filter made for one account would look empty under another.
+        if (next.editable && selected != null && !next.reaches(selected)) select(null)
+    }
+    fun setHidden(place: ChatFilter, hidden: Boolean) {
+        changeFilters { row -> row.map { if (it.id == place.id) it.copy(hidden = hidden) else it } }
+        if (hidden && place.id == filterId) filterId = ChatFilter.All.id
+        if (hidden && selected != null && place.account == selected) select(null)
+    }
     var edit by rememberSaveable { mutableStateOf(false) }
     var newChat by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var showTheme by rememberSaveable { mutableStateOf(false) }
-    var selectedKeys by remember(selected, filter, query) { mutableStateOf<Set<ThreadKey>>(emptySet()) }
+    var selectedKeys by remember(selected, filterId, query) { mutableStateOf<Set<ThreadKey>>(emptySet()) }
     var muteTargets by remember { mutableStateOf<List<ThreadKey>?>(null) }
     var clearTarget by remember { mutableStateOf<ThreadKey?>(null) }
     var deleteTargets by remember { mutableStateOf<List<ThreadKey>?>(null) }
-    var accountMenuId by remember { mutableStateOf<String?>(null) }
     var editingAccountId by rememberSaveable { mutableStateOf<String?>(null) }
     var unlinkAccountId by rememberSaveable { mutableStateOf<String?>(null) }
-    val lockedList = filter == Filter.Locked
+    val lockedList = filter == ChatFilter.Locked
     val rows = remember(accounts, selected, lockedList) { inbox(accounts, selected, lockedList) }
     val anyLocked = remember(accounts) { accounts.any { state -> state.summaries.any { it.chat.locked } } }
     val gated = lockedList && !unlocked
@@ -176,7 +190,7 @@ internal fun Inbox(
     val list = rememberLazyListState()
     val header = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var lastScope by rememberSaveable { mutableStateOf(selected) }
-    LaunchedEffect(query, filter) {
+    LaunchedEffect(query, filterId) {
         if (query.isNotBlank()) list.scrollToItem(0)
     }
     LaunchedEffect(selected) {
@@ -252,10 +266,10 @@ internal fun Inbox(
                                     leadingIcon = { Icon(Icons.Rounded.DoneAll, null) })
                             }
                             DropdownMenuItem({ Text(stringResource(R.string.inbox_archived)) },
-                                { menu = false; filter = if (filter == Filter.Archived) Filter.All else Filter.Archived },
+                                { menu = false; pick(ChatFilter.Archived) },
                                 leadingIcon = { Icon(Icons.Rounded.Archive, null) })
                             if (anyLocked) DropdownMenuItem({ Text(stringResource(R.string.locked_chats)) },
-                                { menu = false; filter = if (lockedList) Filter.All else Filter.Locked },
+                                { menu = false; pick(ChatFilter.Locked) },
                                 leadingIcon = { Icon(Icons.Rounded.Lock, null) })
                             DropdownMenuItem({ Text(stringResource(R.string.edit_filters)) }, { menu = false; edit = true },
                                 leadingIcon = { Icon(Icons.Rounded.Tune, null) })
@@ -311,55 +325,9 @@ internal fun Inbox(
                     }
                 }
             } else item("filters", "filters") {
-                val segments = buildList {
-                    for (option in listOf(Filter.Groups, Filter.People, Filter.Unread, Filter.Archived, Filter.Locked)) {
-                        if (option == Filter.Locked && !lockedList) continue
-                        if (option == Filter.Archived && rows.none { it.chat.archived } && filter != option) continue
-                        if (option == Filter.Unread && !showUnread) continue
-                        val active = option == filter
-                        val label = stringResource(when (option) {
-                            Filter.Groups -> R.string.home_filter_groups
-                            Filter.Archived -> R.string.sync_archived
-                            Filter.People -> R.string.filter_people
-                            Filter.Locked -> R.string.locked_chats
-                            else -> R.string.home_filter_unread
-                        })
-                        add(HomeFilterSegment(option.name, label, active,
-                            onClick = { filter = if (active) Filter.All else option },
-                            hasNew = !gated && filterRows(rows, option, "").any { it.chat.unread > 0 },
-                            tone = if (option == Filter.Unread) null else colors.tertiary to colors.onTertiary))
-                    }
-                    val accountOptionsLabel = stringResource(R.string.account_options)
-                    for (state in accounts) {
-                        val account = state.account
-                        val active = selected == account.id
-                        val tone = accountColor(account)?.let { it to it.contrastingContentColor() }
-                        add(HomeFilterSegment(
-                            key = account.id,
-                            label = account.label,
-                            icon = Icons.Rounded.Person,
-                            checked = active,
-                            onClick = { select(if (active) null else account.id) },
-                            hasNew = state.unread > 0,
-                            tone = tone,
-                            onLongClick = { accountMenuId = account.id },
-                            onLongClickLabel = accountOptionsLabel,
-                            menu = {
-                                AccountOptionsMenu(
-                                    expanded = accountMenuId == account.id,
-                                    account = account,
-                                    isFiltered = active,
-                                    onDismiss = { accountMenuId = null },
-                                    onToggleFilter = { select(if (active) null else account.id) },
-                                    onEdit = { editingAccountId = account.id },
-                                    onReconnect = { actions.reconnectAccount(account.id) },
-                                    onUnlink = { unlinkAccountId = account.id },
-                                )
-                            },
-                        ))
-                    }
-                }
-                HomeFilterBar(segments, reducedMotion = false, onEditFilters = { edit = true })
+                ChatFilterBar(filterRow, rows, accounts, filter, selected, gated, pick = ::pick, select = select,
+                    hide = { setHidden(it, true) }, actions = actions, editFilters = { edit = true },
+                    editAccount = { editingAccountId = it }, unlink = { unlinkAccountId = it })
             }
             if (accounts.any { it.loading && (selected == null || selected == it.account.id) }) item("loading") {
                 LinearWavyProgressIndicator(Modifier.fillMaxWidth().noRoom())
@@ -368,6 +336,7 @@ internal fun Inbox(
                 Text(stringResource(when {
                     query.isNotBlank() -> R.string.chat_lists_no_chats_found
                     rows.isEmpty() -> R.string.link_scope
+                    filter != ChatFilter.All -> R.string.filter_empty
                     else -> R.string.home_empty_chats
                 }),
                     Modifier.padding(24.dp), color = colors.onSurfaceVariant)
@@ -391,16 +360,8 @@ internal fun Inbox(
             }
         }
     }
-    if (edit) ModalBottomSheet(onDismissRequest = { edit = false }) {
-        Column(Modifier.fillMaxWidth().padding(20.dp)) {
-            Text(stringResource(R.string.edit_filters), style = MaterialTheme.typography.headlineSmall)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.home_filter_unread), Modifier.weight(1f))
-                Switch(showUnread, { onSetShowUnread(it); if (!it && filter == Filter.Unread) filter = Filter.All })
-            }
-            TextButton({ edit = false; picker() }, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.ui_home_accounts)) }
-        }
-    }
+    if (edit) FilterSheet(filterRow, accounts, changeFilters, ::setHidden, { editingAccountId = it },
+        openAccounts = { edit = false; picker() }) { edit = false }
     if (showTheme) {
         ThemePickerDialog(prefs.theme, { onSetTheme(it); showTheme = false }) { showTheme = false }
     }

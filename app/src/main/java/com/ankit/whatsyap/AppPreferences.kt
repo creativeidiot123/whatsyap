@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -39,7 +40,6 @@ enum class AppThemePreference(val key: String) {
 data class AppPrefs(
     val theme: AppThemePreference = AppThemePreference.SYSTEM,
     val haptics: Boolean = true,
-    val showUnreadFilter: Boolean = false,
     val alertText: Boolean = true,
     val quietClosedChats: Boolean = true,
 )
@@ -60,7 +60,6 @@ internal class AppPreferencesStore(context: Context) {
     private fun read(): AppPrefs = AppPrefs(
         theme = AppThemePreference.fromKey(prefs.getString(KEY_THEME, null)),
         haptics = prefs.getBoolean(KEY_HAPTICS, true),
-        showUnreadFilter = prefs.getBoolean(KEY_SHOW_UNREAD, false),
         alertText = prefs.getBoolean(KEY_ALERT_TEXT, true),
         quietClosedChats = prefs.getBoolean(KEY_QUIET_CLOSED, true),
     )
@@ -73,11 +72,6 @@ internal class AppPreferencesStore(context: Context) {
     fun setHaptics(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_HAPTICS, enabled).apply()
         _state.value = _state.value.copy(haptics = enabled)
-    }
-
-    fun setShowUnreadFilter(show: Boolean) {
-        prefs.edit().putBoolean(KEY_SHOW_UNREAD, show).apply()
-        _state.value = _state.value.copy(showUnreadFilter = show)
     }
 
     fun setAlertText(show: Boolean) {
@@ -102,6 +96,9 @@ internal class AppPreferencesStore(context: Context) {
         // Read a moment after a chat closed, when its screen may be gone.
         fun quietClosedChats(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .getBoolean(KEY_QUIET_CLOSED, true)
+        /** Up to 1.1.0 the Unread filter had a switch of its own. [ChatFilterStore] starts from what it was set to. */
+        fun showedUnread(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getBoolean(KEY_SHOW_UNREAD, false)
         private const val FILE = "whatsyap_prefs"
         private const val KEY_QUIET_CLOSED = "quiet_closed_chats"
         private const val KEY_ALERT_TEXT = "alert_text"
@@ -122,6 +119,7 @@ internal fun AccountOptionsMenu(
     onEdit: () -> Unit,
     onReconnect: () -> Unit,
     onUnlink: () -> Unit,
+    onHide: (() -> Unit)? = null,
 ) {
     val scheme = MaterialTheme.colorScheme
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -134,6 +132,11 @@ internal fun AccountOptionsMenu(
             text = { Text(stringResource(R.string.edit_account)) },
             onClick = { onDismiss(); onEdit() },
             leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+        )
+        if (onHide != null) DropdownMenuItem(
+            text = { Text(stringResource(R.string.filter_hide)) },
+            onClick = { onDismiss(); onHide() },
+            leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null) },
         )
         if (account.live) {
             DropdownMenuItem(

@@ -39,7 +39,7 @@ internal fun HomePager(
     storage: () -> Unit, openStatus: (StatusThread) -> Unit,
     pager: PagerState, openSettings: () -> Unit, accountSettings: AccountSettings,
     openAccountSettings: (String) -> Unit, tool: (HomeTool) -> Unit, change: PrefChanges, prefs: AppPrefs,
-    onSetShowUnread: (Boolean) -> Unit,
+    filters: List<ChatFilter>, changeFilters: ((List<ChatFilter>) -> List<ChatFilter>) -> Unit,
     findMessages: suspend (String?, String) -> List<MessageHit>, openMessage: (ThreadKey, String) -> Unit,
     unlocked: Boolean, unlock: () -> Unit, posts: StatusPosts, channels: Channels, communities: CommunityRefresh,
 ) {
@@ -62,7 +62,8 @@ internal fun HomePager(
                 0 -> Inbox(
                     accounts = accounts, selected = selected, select = select, picker = picker,
                     actions = actions, activeThread = active, settings = openSettings,
-                    storage = storage, prefs = prefs, onSetTheme = change.theme, onSetShowUnread = onSetShowUnread,
+                    storage = storage, prefs = prefs, onSetTheme = change.theme,
+                    filters = filters, changeFilters = changeFilters,
                     open = open, direct = direct, openContact = openContact,
                     findMessages = findMessages, openMessage = openMessage, unlocked = unlocked, unlock = unlock,
                 )

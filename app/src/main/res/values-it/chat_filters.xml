@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="filter_new">Nuovo filtro</string>
+    <string name="filter_edit">Modifica filtro</string>
+    <string name="filter_list_note">Trascina per cambiare l\'ordine. Disattiva ciò che non ti serve.</string>
+    <string name="filter_name">Nome</string>
+    <string name="filter_show">Mostra</string>
+    <string name="filter_kind_all">Tutte le chat</string>
+    <string name="filter_kind_picked">Solo le chat che scelgo</string>
+    <string name="filter_unread_only">Solo chat da leggere</string>
+    <string name="filter_skip_muted">Escludi le chat silenziate</string>
+    <string name="filter_not_muted">Non silenziate</string>
+    <string name="filter_always">Mostra sempre</string>
+    <string name="filter_never">Non mostrare mai</string>
+    <string name="filter_none_picked">Nessuna</string>
+    <string name="filter_need_name">Dai un nome al filtro</string>
+    <string name="filter_need_chat">Scegli almeno una chat</string>
+    <string name="filter_delete">Elimina filtro</string>
+    <string name="filter_delete_ask">Eliminare questo filtro?</string>
+    <string name="filter_delete_note">Le tue chat restano dove sono.</string>
+    <string name="filter_hide">Nascondi dai filtri</string>
+    <string name="filter_empty">Nessuna chat in questo filtro</string>
+    <string name="filter_account_note">Solo le chat di questo account</string>
+    <string name="filter_account_gone">Account non collegato</string>
+    <string name="filter_archived_note">Appare quando hai chat archiviate</string>
+    <string name="filter_move_up">Sposta su</string>
+    <string name="filter_move_down">Sposta giù</string>
+    <plurals name="filter_chat_count">
+        <item quantity="one">%1$d chat</item>
+        <item quantity="many">%1$d chat</item>
+        <item quantity="other">%1$d chat</item>
+    </plurals>
+    <plurals name="filter_matches">
+        <item quantity="one">Ora mostra %1$d chat</item>
+        <item quantity="many">Ora mostra %1$d chat</item>
+        <item quantity="other">Ora mostra %1$d chat</item>
+    </plurals>
+</resources>

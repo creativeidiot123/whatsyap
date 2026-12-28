@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="filter_new">Yeni filtre</string>
+    <string name="filter_edit">Filtreyi düzenle</string>
+    <string name="filter_list_note">Sırayı değiştirmek için sürükleyin. İhtiyacınız olmayanları kapatın.</string>
+    <string name="filter_name">Ad</string>
+    <string name="filter_show">Göster</string>
+    <string name="filter_kind_all">Tüm sohbetler</string>
+    <string name="filter_kind_picked">Yalnızca seçtiğim sohbetler</string>
+    <string name="filter_unread_only">Yalnızca okunmamış sohbetler</string>
+    <string name="filter_skip_muted">Sessize alınanları gösterme</string>
+    <string name="filter_not_muted">Sessizde değil</string>
+    <string name="filter_always">Her zaman göster</string>
+    <string name="filter_never">Hiçbir zaman gösterme</string>
+    <string name="filter_none_picked">Yok</string>
+    <string name="filter_need_name">Filtreye bir ad verin</string>
+    <string name="filter_need_chat">En az bir sohbet seçin</string>
+    <string name="filter_delete">Filtreyi sil</string>
+    <string name="filter_delete_ask">Bu filtre silinsin mi?</string>
+    <string name="filter_delete_note">Sohbetleriniz yerinde kalır.</string>
+    <string name="filter_hide">Filtrelerden gizle</string>
+    <string name="filter_empty">Bu filtrede sohbet yok</string>
+    <string name="filter_account_note">Yalnızca bu hesabın sohbetleri</string>
+    <string name="filter_account_gone">Hesap bağlı değil</string>
+    <string name="filter_archived_note">Arşivlenmiş sohbetleriniz olduğunda görünür</string>
+    <string name="filter_move_up">Yukarı taşı</string>
+    <string name="filter_move_down">Aşağı taşı</string>
+    <plurals name="filter_chat_count">
+        <item quantity="one">%1$d sohbet</item>
+        <item quantity="other">%1$d sohbet</item>
+    </plurals>
+    <plurals name="filter_matches">
+        <item quantity="one">Şu anda %1$d sohbet gösteriyor</item>
+        <item quantity="other">Şu anda %1$d sohbet gösteriyor</item>
+    </plurals>
+</resources>
