@@ -47,4 +47,11 @@
     <string name="sync_archived">Arşivlenenler</string>
     <string name="peer_typing">Yazıyor…</string>
     <string name="peer_recording">Ses kaydediyor…</string>
+    <string name="refused_code">WhatsApp bu mesajı reddetti (kod %1$d).</string>
+    <string name="refused_stranger">WhatsApp bu mesajı reddetti. Önce bu kişinin sana yazması gerekebilir.</string>
+    <string name="refused_new_chats">Gönderilmedi. WhatsApp bu hesabın yeni sohbetlerini sınırlıyordu.</string>
+    <string name="refused_new_chats_until">Gönderilmedi. Bu hesap şu zamana kadar yeni sohbet başlatamaz: %1$s.</string>
+    <string name="link_wait_until">Geçici olarak duraklatıldı. Bitiş: %1$s.</string>
+    <string name="link_online_no_new_chats">Çevrimiçi. Şu zamana kadar yeni sohbet başlatılamaz: %1$s.</string>
+    <string name="link_offline_no_new_chats">Çevrimdışı. Şu zamana kadar yeni sohbet başlatılamaz: %1$s.</string>
 </resources>

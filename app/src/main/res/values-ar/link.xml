@@ -47,4 +47,11 @@
     <string name="sync_archived">المؤرشفة</string>
     <string name="peer_typing">يكتب…</string>
     <string name="peer_recording">يسجّل صوتًا…</string>
+    <string name="refused_code">رفض واتساب هذه الرسالة (الرمز %1$d).</string>
+    <string name="refused_stranger">رفض واتساب هذه الرسالة. قد يلزم أن يراسلك هذا الشخص أولًا.</string>
+    <string name="refused_new_chats">لم تُرسل. كان واتساب يقيّد بدء محادثات جديدة من هذا الحساب.</string>
+    <string name="refused_new_chats_until">لم تُرسل. لا يمكن لهذا الحساب بدء محادثات جديدة حتى %1$s.</string>
+    <string name="link_wait_until">توقف مؤقت حتى %1$s.</string>
+    <string name="link_online_no_new_chats">متصل. لا يمكن بدء محادثات جديدة حتى %1$s.</string>
+    <string name="link_offline_no_new_chats">غير متصل. لا يمكن بدء محادثات جديدة حتى %1$s.</string>
 </resources>

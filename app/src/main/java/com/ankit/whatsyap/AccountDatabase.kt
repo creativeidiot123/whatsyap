@@ -12,7 +12,7 @@ class DropStoredPreview : AutoMigrationSpec
 
 @TypeConverters(MediaCodecRoom::class)
 @Database(entities = [Chat::class, Message::class, Connection::class, Status::class, AccountAppearance::class, Contact::class,
-    GroupReceipt::class], version = 12, autoMigrations = [
+    GroupReceipt::class], version = 13, autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = DropStoredPreview::class), AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)
     ])
@@ -108,10 +108,16 @@ abstract class AccountDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("DROP TABLE IF EXISTS `Scheduled`")
         }
 
+        // Why WhatsApp refused a message. Nobody knows that anymore for the ones that failed before.
+        private val upgrade12 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) =
+                db.execSQL("ALTER TABLE Message ADD COLUMN refusal INTEGER NOT NULL DEFAULT 0")
+        }
+
         fun open(context: Context, account: Account): AccountDatabase {
             require(account.id.matches(Regex("[a-z0-9-]+")))
             return Room.databaseBuilder(context.applicationContext, AccountDatabase::class.java,
-                "preview-${account.id}.db").addMigrations(upgrade4, upgrade7, upgrade8, upgrade9, upgrade10, upgrade11).build()
+                "preview-${account.id}.db").addMigrations(upgrade4, upgrade7, upgrade8, upgrade9, upgrade10, upgrade11, upgrade12).build()
         }
     }
 }

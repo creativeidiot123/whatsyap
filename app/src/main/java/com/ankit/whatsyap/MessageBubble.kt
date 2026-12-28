@@ -43,6 +43,7 @@ internal fun Bubble(
     message: Message, group: Boolean, first: Boolean, last: Boolean,
     contacts: ContactBook = ContactBook.Empty,
     highlighted: Boolean = false,
+    newChatsUntil: Long = 0,
     onRetry: (() -> Unit)?, onReply: (() -> Unit)?, onQuote: (String) -> Unit,
     onSelect: (() -> Unit)? = null,
     onReactions: (() -> Unit)? = null,
@@ -150,11 +151,11 @@ internal fun Bubble(
                             MessageCard(message, contacts, colors, enabled = checked == null, card)
                             if (sticker) Box(Modifier.padding(top = 4.dp), Alignment.BottomEnd) {
                                 Column(plate.padding(horizontal = 8.dp, vertical = 2.dp), horizontalAlignment = Alignment.End) {
-                                    SendProblem(message, colors, onRetry)
+                                    SendProblem(message, colors, newChatsUntil, onRetry)
                                     MessageMeta(message, colors)
                                 }
                             } else MessageText(message, contacts, colors, links = checked == null,
-                                if (picture) inset.padding(top = 4.dp) else Modifier) { SendProblem(message, colors, onRetry) }
+                                if (picture) inset.padding(top = 4.dp) else Modifier) { SendProblem(message, colors, newChatsUntil, onRetry) }
                         }
                     }
                     if (!message.revoked && message.reactions.isNotEmpty()) {
@@ -185,8 +186,11 @@ internal fun Bubble(
 }
 
 @Composable
-private fun SendProblem(message: Message, colors: WaColors, onRetry: (() -> Unit)?) {
+private fun SendProblem(message: Message, colors: WaColors, newChatsUntil: Long, onRetry: (() -> Unit)?) {
     if (message.delivery == Delivery.Failed) {
+        refusalWords(message.refusal, newChatsUntil)?.let {
+            Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+        }
         if (onRetry == null) Text(stringResource(R.string.message_status_failed), color = colors.textPrimary)
         else TextButton(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.link_retry), color = colors.textPrimary) }
     } else if (message.delivery == Delivery.Unconfirmed) {

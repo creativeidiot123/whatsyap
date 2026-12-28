@@ -17,11 +17,14 @@
 | `channels.rs` | Reads, follows and posts to channels |
 | `ask.rs` | JSON requests from Kotlin that need an answer |
 | `policy.rs` | Server cooldowns and refusals |
+| `new_chats.rs` | Until when WhatsApp lets the account start no new chats |
 | `profile.rs`, `peer_profiles.rs`, `settings.rs` | Profile and account settings requests |
 
 ## Record format, version 2
 
 Big endian. A `u32` version and a `u32` count, then for each record: kind `u8`, flags `u8`, time `i64`, expiry `i64`, and length-prefixed UTF-8 fields: chat, alias, id, sender, body. Quoted and media records add their own fields. The reader is `WebBatch.kt`. Change both together and cover both with tests.
+
+A failed message (kind 6) puts the number WhatsApp refused it with in the expiry, 0 to 65535.
 
 ## Rules
 

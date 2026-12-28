@@ -8,6 +8,8 @@ data class AccountState(
     val loading: Boolean = false,
     val contacts: ContactBook = ContactBook.Empty,
     val exits: Map<String, GroupExit> = emptyMap(),
+    /** Until when WhatsApp lets this account write to nobody new, 0 when it isn't restricted. */
+    val newChatsUntil: Long = 0,
 ) {
     fun readOnly(jid: String) = exits[jid].readOnly
     val unread get() = summaries.sumOf { if (it.chat.isCommunityParent || it.chat.metadataOnly || it.chat.locked) 0 else it.chat.unread }

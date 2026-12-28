@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -251,6 +252,38 @@ class FeatureScreensTest {
         } finally {
             instrumentation.runOnMainSync { activity.finish() }
             scope.cancel()
+        }
+    }
+
+    @Test fun aRefusedMessageSaysWhy() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("homeUi") == "true")
+        val activity = instrumentation.startActivitySync(
+            Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        try {
+            val until = System.currentTimeMillis() + 26 * 3_600_000L
+            instrumentation.runOnMainSync { activity.setContent { WhatsYapTheme(if (InstrumentationRegistry.getArguments().getString("dark") == "true") WhatsYapThemeMode.NOIR_GOLD else WhatsYapThemeMode.LIGHT) { RefusalSamples(until) } } }
+            node(activity.getString(R.string.refused_new_chats_until, momentWords(activity, until)))
+            Thread.sleep(500)
+            shoot("refusals")
+            node(activity.getString(R.string.refused_code, 479))
+        } finally { instrumentation.runOnMainSync { activity.finish() } }
+    }
+
+    @Composable
+    private fun RefusalSamples(until: Long) {
+        @Composable
+        fun sample(id: String, refusal: Int, until: Long = 0) =
+            Bubble(account.id, card(id, text = "Hi, is the flat still free?").copy(chatId = "7@lid", author = "You", delivery = Delivery.Failed, refusal = refusal),
+                group = false, first = true, last = true, newChatsUntil = until, onRetry = {}, onReply = {}, onQuote = {})
+        androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.safeDrawingPadding().padding(8.dp).verticalScroll(androidx.compose.foundation.rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+                sample("r1", HELD_BACK, until)
+                sample("r2", 479)
+                sample("r3", HELD_BACK)
+                sample("r4", 463)
+                sample("r5", 0)
+                for (phase in listOf(LinkPhase.Online, LinkPhase.Offline, LinkPhase.Cooling)) androidx.compose.material3.Text(linkWords(LinkStatus(phase, until = until)))
+            }
         }
     }
 

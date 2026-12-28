@@ -4,6 +4,7 @@ mod compose;
 mod incoming;
 mod jni_api;
 mod media;
+mod new_chats;
 mod peer_profiles;
 mod policy;
 mod profile;
@@ -12,6 +13,7 @@ mod settings;
 mod status;
 
 use incoming::Incoming;
+use new_chats::NewChats;
 use policy::{Events, Policy};
 use std::path::Path;
 use std::sync::Arc;
@@ -120,6 +122,8 @@ async fn open(index: i32, root: &Path, sink: Arc<dyn Sink>) -> Result<i64, ()> {
     .map_err(|_| ())?;
     let (incoming, drain) = Incoming::start(sink.clone());
     let receipts = incoming.clone();
+    let new_chats = NewChats::load(dir.join("new-chats"), sink.clone());
+    let limits = new_chats.clone();
     let result = Bot::builder()
         .with_presence_policy(PresencePolicy::Manual)
         .on_event_for(
@@ -139,11 +143,14 @@ async fn open(index: i32, root: &Path, sink: Arc<dyn Sink>) -> Result<i64, ()> {
                 EventKind::DeleteChatUpdate,
                 EventKind::LockChatUpdate,
                 EventKind::UndecryptableMessage,
+                EventKind::ReachoutTimelockUpdate,
             ],
             move |event, client| {
                 let receipts = receipts.clone();
+                let limits = limits.clone();
                 async move {
                     receipts.progress(&client, &event).await;
+                    limits.observe(&client, &event).await;
                 }
             },
         )
@@ -175,6 +182,7 @@ async fn open(index: i32, root: &Path, sink: Arc<dyn Sink>) -> Result<i64, ()> {
     );
     let owner: String = owner.as_ref().iter().map(|b| format!("{b:02x}")).collect();
     sink.state(i32::from(restored), 0, &owner);
+    new_chats.restore();
     *slot = Slot::Active(Box::new(Session {
         handle,
         dir,

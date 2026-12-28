@@ -51,7 +51,8 @@ internal fun List<Message>.asOne(): Message {
         parseMessageReactions(item.reactions).entries.fold(raw) { all, (who, emoji) -> applyMessageReaction(all, who, emoji) }
     }
     return newest.copy(delivery = delivery, reactions = reactions, media = newest.media?.copy(caption = captions),
-        quote = first().quote, quoteId = first().quoteId, starred = any { it.starred }, forwarded = maxOf { it.forwarded })
+        quote = first().quote, quoteId = first().quoteId, starred = any { it.starred }, forwarded = maxOf { it.forwarded },
+        refusal = firstOrNull { it.delivery == delivery && it.refusal != 0 }?.refusal ?: 0)
 }
 
 /** An album small enough to show every file. Each one opens by itself. */
