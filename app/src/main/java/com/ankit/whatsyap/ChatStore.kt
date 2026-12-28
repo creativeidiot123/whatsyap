@@ -54,6 +54,24 @@ abstract class ChatStore : ExtraStore() {
         ORDER BY time DESC, Message.rowid DESC LIMIT :limit""")
     protected abstract suspend fun findText(chat: String?, a: String, b: String, c: String, limit: Int): List<Message>
 
+    /** Everyone who wrote, the latest first. */
+    @Query("""SELECT author FROM Message JOIN Chat ON Chat.id = Message.chatId
+        WHERE (Message.chatId = :chat OR (:chat IS NULL AND NOT Chat.locked)) AND delivery = 'Incoming'
+        GROUP BY author ORDER BY MAX(time) DESC""")
+    abstract suspend fun authors(chat: String?): List<String>
+
+    @Query("""SELECT Message.* FROM Message JOIN Chat ON Chat.id = Message.chatId
+        WHERE (Message.chatId = :chat OR (:chat IS NULL AND NOT Chat.locked))
+        AND NOT revoked AND NOT hidden AND substr(note, 1, 6) != 'group_' AND delivery = 'Incoming' AND author IN (:authors)
+        ORDER BY time DESC, Message.rowid DESC LIMIT :limit""")
+    abstract suspend fun writtenBy(chat: String?, authors: List<String>, limit: Int): List<Message>
+
+    @Query("""SELECT Message.* FROM Message JOIN Chat ON Chat.id = Message.chatId
+        WHERE (Message.chatId = :chat OR (:chat IS NULL AND NOT Chat.locked))
+        AND NOT revoked AND NOT hidden AND substr(note, 1, 6) != 'group_' AND text GLOB '*@[0-9][0-9][0-9][0-9][0-9]*'
+        ORDER BY time DESC, Message.rowid DESC LIMIT :limit""")
+    abstract suspend fun withTags(chat: String?, limit: Int): List<Message>
+
     @Query("""SELECT Message.* FROM Message JOIN Chat ON Chat.id = Message.chatId
         WHERE starred AND NOT revoked AND NOT hidden AND NOT Chat.locked ORDER BY time DESC, Message.rowid DESC LIMIT :limit""")
     abstract suspend fun starred(limit: Int): List<Message>

@@ -133,6 +133,17 @@ class WholeAppTest {
         fail("Can't press exactly $label")
     }
 
+    private suspend fun type(text: String) {
+        repeat(50) {
+            val field = run.uiAutomation.rootInActiveWindow?.let { root -> nodes(root).firstOrNull { it.isEditable && it.isFocused } }
+            val words = android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+            if (field?.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, words) == true) return
+            delay(100)
+        }
+        shoot("failed")
+        fail("Can't type $text")
+    }
+
     private fun back() = run.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
 
     private fun top(node: AccessibilityNodeInfo) = Rect().also(node::getBoundsInScreen).top
@@ -231,6 +242,13 @@ class WholeAppTest {
             writes(group, "43@lid", PeerActivity.Idle)
             await(words(R.string.peer_online_count, 12))
             shoot("group_online")
+            // What Linus wrote doesn't have his name in it, only his number behind it.
+            press(words(R.string.search_messages))
+            type("@linus")
+            await("1 / 3")
+            shoot("search_person")
+            press(words(R.string.close))
+            gone("1 / 3")
             press(words(R.string.pinned_all))
             delay(1_500)
             val sheet = await(words(R.string.pinned_all), last = true)
@@ -375,6 +393,9 @@ class WholeAppTest {
             press(words(R.string.ui_home_appearance_search))
             await(words(R.string.full_screen_status_viewer_back))
             assertEquals(row, top(await("At the lake")))
+            type("@linus")
+            await("keeps its position")
+            shoot("search_person_home")
             press(words(R.string.full_screen_status_viewer_back))
 
             press(words(R.string.home_menu))

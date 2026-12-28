@@ -172,7 +172,7 @@ fun Conversation(
             history, details, caller, dialogs, back = { if (searching) closeSearch() else back() }, leave = back, picker = picker,
             search = { if (searching) closeSearch() else searching = true }, mute = ::toggleMute) }
         AnimatedVisibility(searching && !selecting, enter = unfold(), exit = fold()) {
-            ChatSearch(query, { model.searchChat(key, it) }, jump = { id ->
+            ChatSearch(query, state.contacts, { model.searchChat(key, it) }, jump = { id ->
                 if (searching) highlighted = id
             }, open = searching && !selecting, close = ::closeSearch)
         }
