@@ -98,7 +98,7 @@ private fun GroupMember.identity(): ChatEvent.ContactSync? {
 }
 
 // The time before 0 makes this name fill an empty place only. Any name a person chose replaces it.
-private fun knownAs(jid: String, alias: String?, name: String, business: String): ChatEvent.ContactSync? =
+internal fun knownAs(jid: String, alias: String?, name: String, business: String): ChatEvent.ContactSync? =
     if (alias == null && name.isEmpty() && business.isEmpty()) null
     else ChatEvent.ContactSync(jid, alias, hasSaved = false, isSaved = false, hasPush = name.isNotEmpty(),
         hasVerified = business.isNotEmpty(), at = -1, savedName = "", pushName = name, verifiedName = business)
