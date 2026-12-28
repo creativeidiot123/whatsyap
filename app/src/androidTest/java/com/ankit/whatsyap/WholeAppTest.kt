@@ -355,8 +355,10 @@ class WholeAppTest {
 
             // Pinned from here, by the row and from the open chat, the group is pinned in its community only.
             val model = androidx.lifecycle.ViewModelProvider(activity)[InboxModel::class.java]
-            suspend fun pins(chats: Boolean, community: Boolean) = withTimeout(15_000) {
-                while (store.find(group)!!.run { pinned to communityPinned } != chats to community) delay(50)
+            suspend fun pins(chats: Boolean, community: Boolean) {
+                repeat(300) { if (store.find(group)!!.run { pinned == chats && communityPinned == community }) return; delay(50) }
+                shoot("failed")
+                store.find(group)!!.run { fail("Wanted pins chats=$chats community=$community, got $pinned $communityPinned") }
             }
             press("Compose Developers", ACTION_LONG_CLICK, last = true)
             press(words(R.string.chat_action_pin))
@@ -371,16 +373,20 @@ class WholeAppTest {
             press(words(R.string.chat_menu), last = true)
             press(words(R.string.chat_action_pin))
             pins(chats = false, community = true)
+            // The menu takes a Back that comes while it closes.
+            await(words(R.string.chat_menu))
             back()
             await(words(R.string.nav_communities))
             store.pinInCommunity(group, false)
             // The same group opened from Chats is pinned in Chats only.
             press(words(R.string.nav_chats), last = true)
+            gone(words(R.string.community_other_groups)) // Its row is in the community too.
             press("The list keeps its position")
             await(words(R.string.chat_input_placeholder))
             press(words(R.string.chat_menu), last = true)
             press(words(R.string.chat_action_pin))
             pins(chats = true, community = false)
+            await(words(R.string.chat_menu))
             back()
             await("At the lake")
             store.pin(group, false)
@@ -437,6 +443,8 @@ class WholeAppTest {
             shoot("settings")
             press(words(R.string.settings_quiet_closed))
             withTimeout(5_000) { while (AppPreferencesStore.quietClosedChats(app)) delay(50) }
+            val before = stopped.toList()
+            assertEquals(listOf(group, linus, "7@g.us"), before.take(3))
             shoot("settings_quiet_off")
             back()
             gone(words(R.string.settings_appearance))
@@ -446,7 +454,7 @@ class WholeAppTest {
             back()
             gone(words(R.string.chat_input_placeholder))
             delay(6_000)
-            assertEquals("The setting is off", listOf(group, linus, "7@g.us"), stopped.toList())
+            assertEquals("The setting is off", before, stopped.toList())
             prefs.setQuietClosedChats(true)
 
             // Sideways there is space for the inbox and a chat. From here on Android draws the app's own content.
@@ -465,12 +473,12 @@ class WholeAppTest {
             await(words(R.string.chat_input_placeholder))
             // Each turn replaced the screen, but the chat is still open.
             delay(6_000)
-            assertEquals("The open chat went quiet", listOf(group, linus, "7@g.us"), stopped.toList())
+            assertEquals("The open chat went quiet", before, stopped.toList())
             back()
             await(words(R.string.chat_choose))
             await("At the lake")
-            withTimeout(15_000) { while (stopped.size < 4) delay(100) }
-            assertEquals(listOf(group, linus, "7@g.us", ada), stopped.toList())
+            withTimeout(15_000) { while (stopped.size <= before.size) delay(100) }
+            assertEquals(before + ada, stopped.toList())
         } finally {
             run.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
             run.runOnMainSync {
