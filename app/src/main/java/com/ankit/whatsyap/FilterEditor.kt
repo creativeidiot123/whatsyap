@@ -65,9 +65,11 @@ internal fun FilterEditor(
         }
         null -> Unit
     }
-    val ready = draft.copy(name = name.text.toString()).tidy()
+    fun edited() = draft.copy(name = name.text.toString()).tidy()
+    val ready = edited()
     val picked = draft.kind == FilterKind.Picked
-    fun leave() { if (ready == start.tidy()) back() else leaving = true }
+    // Back can come before a change is drawn, so this looks at the newest one.
+    fun leave() { if (edited() == start.tidy()) back() else leaving = true }
     BackHandler(onBack = ::leave)
     Column(Modifier.fillMaxWidth().imePadding()) {
         StepHeader(stringResource(if (fresh) R.string.filter_new else R.string.filter_edit), ::leave,
