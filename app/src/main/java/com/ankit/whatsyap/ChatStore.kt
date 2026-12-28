@@ -274,6 +274,16 @@ abstract class ChatStore : ExtraStore() {
     @Query("SELECT * FROM Contact WHERE id IN (:ids) OR alias IN (:ids)")
     abstract suspend fun contactsFor(ids: List<String>): List<Contact>
 
+    /** Connects numbers with hidden addresses that nobody has yet. A message may have named a newer number for one. */
+    @Transaction
+    open suspend fun connectNames(pairs: List<Pair<String, String>>, now: Long): Int {
+        val connected = contactsFor(pairs.flatMap { it.toList() }).filter { it.alias.isNotEmpty() }
+            .flatMapTo(HashSet()) { listOf(it.id, it.alias) }
+        val free = pairs.filter { (number, address) -> number !in connected && address !in connected }
+        receive(free.mapNotNull { (number, address) -> knownAs(number, address, "", "") }, now)
+        return free.size
+    }
+
     @Query("""UPDATE Chat SET unread = (SELECT COUNT(*) FROM Message WHERE chatId = :chat AND readState = 1)
         WHERE id = :chat AND unread > 0""")
     protected abstract suspend fun recountUnread(chat: String)

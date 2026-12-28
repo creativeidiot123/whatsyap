@@ -210,6 +210,7 @@ internal class LinkSlot(
                             launch { web.deliverMessages() }
                             launch { web.deliverStatuses() }
                             launch { web.deliverReads() }
+                            launch { web.matchNames() }
                             launch { observeInbox(web, account, attempts) }
                             host?.let { launch { it.observe(web, session) } }
                         }

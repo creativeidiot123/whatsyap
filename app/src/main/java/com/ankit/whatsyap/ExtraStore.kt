@@ -13,6 +13,11 @@ abstract class ExtraStore {
     @Query("SELECT * FROM Contact WHERE id = :id OR alias = :id LIMIT 2")
     protected abstract suspend fun findContacts(id: String): List<Contact>
 
+    /** Numbers that have a name but not the hidden address groups use for the same person. */
+    @Query("""SELECT id FROM Contact WHERE alias = '' AND id LIKE '%@s.whatsapp.net'
+        AND (savedName != '' OR pushName != '' OR verifiedName != '')""")
+    abstract fun namesWithoutAddress(): Flow<List<String>>
+
     // The same person can appear by phone number in one record and by LID in another.
     protected suspend fun samePerson(a: String, b: String) = a == b ||
         findContacts(a).any { it.id == b || it.alias == b }
