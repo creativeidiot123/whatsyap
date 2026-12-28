@@ -48,7 +48,7 @@ class CommunitiesTest {
         assertEquals(listOf("family", "weekend"), list[1].groups.map { it.chat.id })
 
         // Pinning Weekend Walks moves it above the newer Family group.
-        store(personal).togglePin("weekend")
+        store(personal).pinInCommunity("weekend", true)
         // Pinning Personal's older Compose Guild moves it above unpinned Lake & Family.
         store(personal).toggleCommunityPin("comm-guild")
 
@@ -119,7 +119,7 @@ class CommunitiesTest {
     }
 
     @Test
-    fun quietSubgroupAppearsInCommunityButNotMainInboxAndRemotePinDoesNotWipeCommunityPin() = runBlocking {
+    fun quietSubgroupAppearsInCommunityButNotMainInboxAndPinsFromWhatsAppDoNotWipeCommunityPin() = runBlocking {
         val db = store(work)
         val parentId = "777@g.us"
         val quietSubId = "778@g.us"
@@ -128,7 +128,7 @@ class CommunitiesTest {
             ChatEvent.CommunityMeta(quietSubId, "Rules", isParent = false, parentGroupId = parentId, isDefaultSubgroup = true, description = "", memberCount = 14, updated = 14_000_000L),
         ), 15_000_000L)
         db.toggleCommunityPin(parentId)
-        // A remote pin=false update for the community parent must not clear the local community pin.
+        // An unpin from WhatsApp must not clear the pin made here.
         db.receive(listOf(ChatEvent.Update(parentId, null, 10, 16_000_000L, "false")), 16_000_000L)
 
         val state = AccountState(work, true, db.summaries().first())
@@ -145,7 +145,7 @@ class CommunitiesTest {
             ChatSummary(Chat(id, id, groupChat = true, parentGroupId = "9@g.us").change(), null, null, null)
         val state = AccountState(work, true, listOf(
             ChatSummary(Chat("9@g.us", "School", groupChat = true, isCommunityParent = true), null, null, null),
-            group("1@g.us") { copy(updated = 5) }, group("2@g.us") { copy(updated = 90, pinned = true) },
+            group("1@g.us") { copy(updated = 5) }, group("2@g.us") { copy(updated = 90, communityPinned = true) },
             group("3@g.us") { copy(archived = true) }, group("4@g.us") { copy(locked = true) },
         ), exits = mapOf("2@g.us" to GroupExit.Left))
         val listed = mapOf(ThreadKey(work.id, "9@g.us") to

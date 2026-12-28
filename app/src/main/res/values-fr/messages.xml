@@ -57,7 +57,6 @@
     <string name="error_load">Impossible de charger les messages.</string>
     <string name="error_read_status">Impossible de mettre à jour l’état de lecture. Vérifiez votre connexion.</string>
     <string name="error_status">Impossible de mettre à jour le statut. Vérifiez votre connexion.</string>
-    <string name="error_pin_chat">Impossible d’épingler ou de désépingler la discussion. Vérifiez votre connexion.</string>
     <string name="error_archive">Impossible d’archiver ou de désarchiver la discussion. Vérifiez votre connexion.</string>
     <string name="error_mute">Impossible de modifier les notifications de cette discussion. Vérifiez votre connexion.</string>
     <string name="error_clear">Impossible d’effacer la discussion. Vérifiez votre connexion.</string>

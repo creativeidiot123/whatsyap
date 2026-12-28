@@ -48,15 +48,14 @@ internal class ChatExtras(
 
     // ---- Undo
 
-    /** WhatsApp unpins what is archived, so undoing that has to pin [pinned] again. */
-    data class Moved(val keys: Set<ThreadKey>, val archived: Boolean, val pinned: Set<ThreadKey> = emptySet())
+    data class Moved(val keys: Set<ThreadKey>, val archived: Boolean)
     private val moved = MutableStateFlow<Moved?>(null)
     val undo = moved.asStateFlow()
     fun forgetUndo() { moved.value = null }
     /** Chats of several accounts finish one after another but belong to one action. */
-    fun moved(key: ThreadKey, archived: Boolean, wasPinned: Boolean = false) = moved.update {
+    fun moved(key: ThreadKey, archived: Boolean) = moved.update {
         val same = it?.takeIf { last -> last.archived == archived } ?: Moved(emptySet(), archived)
-        Moved(same.keys + key, archived, if (archived && wasPinned) same.pinned + key else same.pinned)
+        Moved(same.keys + key, archived)
     }
 
     // ---- Polls

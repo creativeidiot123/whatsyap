@@ -109,9 +109,13 @@ abstract class AccountDatabase : RoomDatabase() {
         }
 
         // Why WhatsApp refused a message. Nobody knows that anymore for the ones that failed before.
+        // One pin used to count in Chats and in Communities, so both keep it.
         private val upgrade12 = object : Migration(12, 13) {
-            override fun migrate(db: SupportSQLiteDatabase) =
+            override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE Message ADD COLUMN refusal INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE Chat ADD COLUMN communityPinned INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE Chat SET communityPinned = pinned WHERE parentGroupId != ''")
+            }
         }
 
         fun open(context: Context, account: Account): AccountDatabase {

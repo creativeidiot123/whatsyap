@@ -67,7 +67,7 @@ class FilterFlowTest {
 
     @Composable private fun Screen() {
         val saved by app.filters.state.collectAsState()
-        val actions = remember { InboxActions({}, { _, _ -> }, { _, _ -> }, { _, _ -> }, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}) }
+        val actions = remember { InboxActions({ _, _, _ -> }, { _, _ -> }, { _, _ -> }, { _, _ -> }, {}, {}, {}, { _, _, _ -> }, {}, {}) }
         val dark = arguments.getString("dark") == "true"
         WhatsYapTheme(themeMode = if (dark) WhatsYapThemeMode.AMOLED else WhatsYapThemeMode.LIGHT, hapticsEnabled = false) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surfaceContainer) {

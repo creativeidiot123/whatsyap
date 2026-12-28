@@ -57,7 +57,6 @@
     <string name="error_load">تعذر تحميل الرسائل.</string>
     <string name="error_read_status">تعذر تحديث حالة القراءة. تحقق من اتصالك.</string>
     <string name="error_status">تعذر تحديث الحالة. تحقق من اتصالك.</string>
-    <string name="error_pin_chat">تعذر تثبيت الدردشة أو إلغاء تثبيتها. تحقق من اتصالك.</string>
     <string name="error_archive">تعذرت أرشفة الدردشة أو إلغاء أرشفتها. تحقق من اتصالك.</string>
     <string name="error_mute">تعذر تغيير إشعارات هذه الدردشة. تحقق من اتصالك.</string>
     <string name="error_clear">تعذر مسح الدردشة. تحقق من اتصالك.</string>

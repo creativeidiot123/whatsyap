@@ -48,7 +48,7 @@ abstract class ThreadMerge {
         move(from, to)
         dropMessages(from)
         dropChat(from)
-        // Each setting keeps whichever side changed last.
+        // Each setting keeps whichever side changed last. A pin on either side stays.
         val archive = if (old.archiveAt > kept.archiveAt) old else kept
         val mute = if (old.muteAt > kept.muteAt) old else kept
         val timer = if (old.timerAt > kept.timerAt) old else kept
@@ -56,9 +56,7 @@ abstract class ThreadMerge {
         val draft = if (kept.draft.isBlank()) old else kept
         save(kept.copy(
             title = if (kept.title == kept.id && old.title != old.id) old.title else kept.title,
-            pinned = if (old.pinAt == kept.pinAt) old.pinned || kept.pinned
-                else (if (old.pinAt > kept.pinAt) old else kept).pinned,
-            pinAt = maxOf(old.pinAt, kept.pinAt),
+            pinned = old.pinned || kept.pinned,
             unread = unread(to),
             updated = maxOf(old.updated, kept.updated),
             draft = draft.draft, replyTo = draft.replyTo,

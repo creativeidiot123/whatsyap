@@ -33,7 +33,7 @@ private const val COMMUNITIES = 2
 internal fun HomePager(
     accounts: List<AccountState>, updates: List<StatusThread>, selected: String?, select: (String?) -> Unit,
     picker: () -> Unit, actions: InboxActions, pinCommunity: (ThreadKey, String) -> Unit,
-    active: ThreadKey?, onTop: Boolean, open: (ThreadKey) -> Unit,
+    active: ThreadKey?, onTop: Boolean, open: (ThreadKey, PinPlace) -> Unit,
     direct: suspend (String, String) -> ThreadKey?,
     openContact: suspend (ContactPickerItem) -> ThreadKey?,
     storage: () -> Unit, openStatus: (StatusThread) -> Unit,
@@ -64,13 +64,13 @@ internal fun HomePager(
                     actions = actions, activeThread = active, settings = openSettings,
                     storage = storage, prefs = prefs, onSetTheme = change.theme,
                     filters = filters, changeFilters = changeFilters,
-                    open = open, direct = direct, openContact = openContact,
+                    open = { open(it, PinPlace.Chats) }, direct = direct, openContact = openContact,
                     findMessages = findMessages, openMessage = openMessage, unlocked = unlocked, unlock = unlock,
                 )
                 COMMUNITIES -> CommunitiesPage(
                     items = shown, accounts = accounts, selectedAccount = selected, picker = picker,
                     pinCommunity = pinCommunity, actions = actions, activeThread = active,
-                    settings = openSettings, storage = storage, open = open,
+                    settings = openSettings, storage = storage, open = { open(it, PinPlace.Communities) },
                     visible = atCommunities, refresh = communities,
                 )
                 1 -> UpdatesPage(

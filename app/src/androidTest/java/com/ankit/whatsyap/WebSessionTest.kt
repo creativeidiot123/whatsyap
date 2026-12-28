@@ -270,6 +270,7 @@ class WebSessionTest {
             }
             android.database.sqlite.SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, 0).use {
                 it.execSQL("ALTER TABLE Message DROP COLUMN refusal")
+                it.execSQL("ALTER TABLE Chat DROP COLUMN communityPinned")
                 it.execSQL("UPDATE room_master_table SET identity_hash = '551f42056f7acdf061397561b66f611a'")
                 it.version = 12
             }
@@ -278,6 +279,7 @@ class WebSessionTest {
                 val message = db.store().message("7@lid", "m")!!
                 assertEquals(listOf("not sent", Delivery.Failed, 0), listOf(message.text, message.delivery, message.refusal))
                 assertEquals("half a thought", db.store().find("7@lid")!!.draft)
+                assertEquals(false, db.store().find("7@lid")!!.communityPinned)
                 db.store().retry("7@lid", "m")
                 db.store().holdBack("7@lid", "m", HELD_BACK)
                 assertEquals(HELD_BACK, db.store().message("7@lid", "m")!!.refusal)

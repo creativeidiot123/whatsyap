@@ -158,10 +158,6 @@ abstract class ChatStore : ExtraStore() {
     @Query("UPDATE Chat SET unread = 0 WHERE id = :id AND unread > 0")
     abstract suspend fun markRead(id: String)
 
-    @Query("UPDATE Chat SET pinned = NOT pinned WHERE id = :id")
-    abstract suspend fun togglePin(id: String)
-
-    // Community pins stay local on this device: WhatsApp does not sync community parent pins.
     @Transaction
     open suspend fun toggleCommunityPin(id: String, fallbackTitle: String = "") {
         val existing = find(id)
@@ -353,6 +349,9 @@ abstract class ChatStore : ExtraStore() {
     @Query("UPDATE Chat SET pinned = :value WHERE id = :key")
     abstract suspend fun pin(key: String, value: Boolean)
 
+    @Query("UPDATE Chat SET communityPinned = :value WHERE id = :key")
+    abstract suspend fun pinInCommunity(key: String, value: Boolean)
+
     @Query("UPDATE Chat SET archived = :value, archiveAt = MAX(archiveAt, :at) WHERE id = :key")
     abstract suspend fun setArchivedLocal(key: String, value: Boolean, at: Long)
 
@@ -431,10 +430,6 @@ abstract class ChatStore : ExtraStore() {
     }
 
     // SDK callbacks may finish out of order. Each setting has its own update time.
-    // Community pins stay local on this device so remote chat-pin updates never wipe them.
-    @Query("UPDATE Chat SET pinned = :value, pinAt = :at WHERE id = :key AND pinAt <= :at AND NOT isCommunityParent")
-    protected abstract suspend fun remotePin(key: String, value: Boolean, at: Long)
-
     @Query("UPDATE Chat SET archived = :value, archiveAt = :at WHERE id = :key AND archiveAt <= :at")
     protected abstract suspend fun archive(key: String, value: Boolean, at: Long)
 
@@ -544,7 +539,6 @@ abstract class ChatStore : ExtraStore() {
                 insertChat(Chat(key, key, key.endsWith("@g.us"), metadataOnly = true))
                 when (event.kind) {
                     9, 15 -> rename(key, event.value, event.kind == 15)
-                    10 -> remotePin(key, event.value.toBooleanStrict(), event.at)
                     11 -> {
                         if (event.at < (find(key)?.readThrough ?: 0L)) continue
                         if (event.value == "true") readElsewhere(key, event.at)

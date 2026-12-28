@@ -133,7 +133,6 @@ async fn open(index: i32, root: &Path, sink: Arc<dyn Sink>) -> Result<i64, ()> {
                 EventKind::ContactUpdate,
                 EventKind::ContactRemoved,
                 EventKind::GroupUpdate,
-                EventKind::PinUpdate,
                 EventKind::MarkChatAsReadUpdate,
                 EventKind::MuteUpdate,
                 EventKind::ArchiveUpdate,

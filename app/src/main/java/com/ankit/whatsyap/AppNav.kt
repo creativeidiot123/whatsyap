@@ -42,17 +42,22 @@ internal sealed interface Screen {
 
 /** Where the user is. The only owner of the back stack, which always starts with [Screen.Home]. */
 @Stable
-internal class AppNav(start: List<Screen> = listOf(Screen.Home)) {
+internal class AppNav(start: List<Screen> = listOf(Screen.Home), from: PinPlace = PinPlace.Chats) {
     var stack by mutableStateOf(start)
         private set
     val chat: ThreadKey? get() = stack.firstNotNullOfOrNull { (it as? Screen.Chat)?.key }
+
+    /** The list the chat was opened from. Its own Pin button counts for that list, whatever tab shows by then. */
+    var place by mutableStateOf(from)
+        private set
 
     /** Counts the calls of [openChat], so a chat that is already open notices when it is opened again. */
     var visits by mutableIntStateOf(0)
         private set
 
     /** One chat is open at a time, and opening it leaves everything that was above it. */
-    fun openChat(key: ThreadKey) {
+    fun openChat(key: ThreadKey, from: PinPlace = PinPlace.Chats) {
+        place = from
         stack = listOf(Screen.Home, Screen.Chat(key))
         visits++
     }
@@ -84,16 +89,16 @@ internal class AppNav(start: List<Screen> = listOf(Screen.Home)) {
                 nav.stack.flatMap { screen ->
                     when (screen) {
                         Screen.Home -> listOf("home", "", "")
-                        is Screen.Chat -> listOf("chat", screen.key.accountId, screen.key.chatId)
+                        is Screen.Chat -> listOf(if (nav.place == PinPlace.Communities) "community chat" else "chat", screen.key.accountId, screen.key.chatId)
                         Screen.Settings -> listOf("settings", "", "")
                         is Screen.AccountPage -> listOf("account", screen.account, "")
                     }
                 }
             },
             restore = { saved ->
-                AppNav(saved.chunked(3) { (kind, account, chat) ->
+                AppNav(from = if ("community chat" in saved) PinPlace.Communities else PinPlace.Chats, start = saved.chunked(3) { (kind, account, chat) ->
                     when (kind) {
-                        "chat" -> Screen.Chat(ThreadKey(account, chat))
+                        "chat", "community chat" -> Screen.Chat(ThreadKey(account, chat))
                         "settings" -> Screen.Settings
                         "account" -> Screen.AccountPage(account)
                         else -> Screen.Home
