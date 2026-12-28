@@ -162,7 +162,7 @@ internal fun decodeBatch(bytes: ByteArray): List<ChatEvent>? {
         if (when {
             content -> group and 4 != 0
             kind == 2 || kind == 14 -> group > 7
-            kind == 18 -> group != 0 && group != 2
+            kind == 18 -> group and 6 != group
             else -> group > (if (kind == 68) 3 else 1)
         }) return null
         val groupChat = group and 1 != 0
@@ -193,14 +193,16 @@ internal fun decodeBatch(bytes: ByteArray): List<ChatEvent>? {
             return@repeat
         }
         if (kind in 3..6) {
-            if (version != 2 || time != 0L || expiry != 0L || text.isNotEmpty() || sender.isNotEmpty()) return null
+            // A failed message carries the number WhatsApp refused it with.
+            if (version != 2 || time != 0L || expiry !in (if (kind == 6) 0L..0xffffL else 0L..0L) ||
+                text.isNotEmpty() || sender.isNotEmpty()) return null
             val level = when (kind) {
                 3 -> Delivery.Sent
                 4 -> Delivery.Delivered
                 5 -> Delivery.Read
                 else -> Delivery.Failed
             }
-            events.add(ChatEvent.Progress(chat, alias, id, level))
+            events.add(ChatEvent.Progress(chat, alias, id, level, expiry.toInt()))
             return@repeat
         }
         if (time <= 0 || (expiry != 0L && expiry <= time)) return null
@@ -214,7 +216,7 @@ internal fun decodeBatch(bytes: ByteArray): List<ChatEvent>? {
                 val color = alias?.toLongOrNull()?.toInt()?.takeIf { it != 0 } ?: STATUS_COLOR
                 events.add(ChatEvent.StatusPosted(Status(id, if (mine) "You" else sender, text, color or OPAQUE, time,
                     minOf(time + STATUS_LIFETIME, expiry.takeIf { it > 0 } ?: Long.MAX_VALUE), media = media,
-                    delivery = if (mine) Delivery.Sent else Delivery.Incoming)))
+                    seen = group and 4 != 0, delivery = if (mine) Delivery.Sent else Delivery.Incoming)))
             }
         } else if (kind == 14) {
             if (sender.isEmpty()) return null

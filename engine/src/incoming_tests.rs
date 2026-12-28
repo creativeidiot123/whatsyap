@@ -595,3 +595,110 @@ fn reaction_and_pin_in_chat_encode_dedicated_records() {
     batch.push(&info(), &ephemeral_react, None, "").unwrap();
     assert_eq!(batch.count, 5);
 }
+
+#[tokio::test]
+async fn updates_that_were_up_at_linking_arrive_with_their_authors() {
+    use whatsapp_rust::waproto::whatsapp as wa;
+    let update = |id: &str, author: Option<&str>, chat: &str| {
+        let mut entry = past(id, Message::text(id));
+        let mut web = std::mem::take(entry.message.as_option_mut().unwrap());
+        web.push_name = Some("Linus".into());
+        let key = web.key.as_option_mut().unwrap();
+        key.remote_jid = Some(chat.into());
+        key.participant = author.map(Into::into);
+        web
+    };
+    let mut own = update("ours", None, "status@broadcast");
+    own.key.as_option_mut().unwrap().from_me = Some(true);
+    let mut watched = update("watched", Some(""), "status@broadcast");
+    watched.participant = Some("8@lid".into());
+    watched.status_already_viewed = Some(true);
+    let mut posted = own.clone();
+    posted.participant = Some("42@s.whatsapp.net".into());
+    let mut deleted = update("deleted", Some("7@lid"), "status@broadcast");
+    deleted.message_stub_type = Some(wa::web_message_info::StubType::REVOKE);
+    let mut empty = update("empty", Some("7@lid"), "status@broadcast");
+    empty.message = Default::default();
+    let mut sync = wa::HistorySync::default();
+    sync.sync_type = wa::history_sync::HistorySyncType::INITIAL_STATUS_V3;
+    sync.status_v3_messages = vec![
+        update("sunset", Some("7:3@lid"), "status@broadcast"),
+        update("nobody", None, "status@broadcast"),
+        update("elsewhere", Some("7@lid"), "5@g.us"),
+        update("nameless", Some("lid"), "status@broadcast"),
+        empty,
+        deleted,
+        watched,
+        posted,
+    ];
+    let batches = import("update-history", &sync).await;
+    assert_eq!(batches.len(), 1);
+    let bytes = &batches[0];
+    let record = |flags: u8, id: &str, author: &str| {
+        let mut out = vec![18, flags];
+        out.extend(1_700_000_000_000i64.to_be_bytes());
+        out.extend(0i64.to_be_bytes());
+        for field in ["status@broadcast", "", id, author, id] {
+            out.extend((field.len() as u32).to_be_bytes());
+            out.extend(field.as_bytes());
+        }
+        out
+    };
+    let shown = [
+        record(0, "sunset", "7@lid"),
+        record(4, "watched", "8@lid"),
+        record(2, "ours", "42@s.whatsapp.net"),
+    ]
+    .concat();
+    assert!(bytes[8..].starts_with(&shown));
+    // Only the names of the two other people follow.
+    assert_eq!(bytes[4..8], 5u32.to_be_bytes());
+    assert_eq!(bytes.windows(5).filter(|w| w == b"Linus").count(), 2);
+
+    // The phone may leave out who posted our own.
+    let me: Jid = "42:9@s.whatsapp.net".parse().unwrap();
+    assert!(sync::past_update(&own, None).is_none());
+    let info = sync::past_update(&own, Some(&me)).unwrap();
+    assert!(info.source.is_from_me && info.source.sender == me);
+    // Somebody else's without an author is never taken for ours.
+    let nobody = update("nobody", None, "status@broadcast");
+    assert!(sync::past_update(&nobody, Some(&me)).is_none());
+}
+
+#[tokio::test]
+async fn many_updates_are_split_into_batches_kotlin_accepts() {
+    use whatsapp_rust::waproto::whatsapp as wa;
+    let mut sync = wa::HistorySync::default();
+    sync.status_v3_messages = (0..300)
+        .map(|n| {
+            let mut entry = past(&format!("up{n}"), Message::text("hi"));
+            let mut web = std::mem::take(entry.message.as_option_mut().unwrap());
+            web.participant = Some("7@lid".into());
+            web
+        })
+        .collect();
+    let batches = import("many-updates", &sync).await;
+    let counts = batches
+        .iter()
+        .map(|b| u32::from_be_bytes(b[4..8].try_into().unwrap()));
+    // Each update, and one record that says which number the author has or what they are called.
+    assert!(counts.clone().all(|count| count <= MAX_RECORDS));
+    let updates: usize = batches
+        .iter()
+        .map(|b| b.windows(2).filter(|w| *w == b"up").count())
+        .sum();
+    assert_eq!(updates, 300);
+}
+
+#[test]
+fn a_refused_message_carries_the_number_and_other_levels_carry_none() {
+    let chat: Jid = "456@s.whatsapp.net".parse().unwrap();
+    let mut refused = Batch::default();
+    refused.outcome(&chat, "", "x", 6, 463).unwrap();
+    assert_eq!(refused.bytes[..2], [6, 0]);
+    assert_eq!(refused.bytes[2..10], [0; 8]);
+    assert_eq!(refused.bytes[10..18], 463i64.to_be_bytes());
+    let mut sent = Batch::default();
+    sent.level(&chat, "", "x", 3).unwrap();
+    assert_eq!(sent.bytes[2..18], [0; 16]);
+}

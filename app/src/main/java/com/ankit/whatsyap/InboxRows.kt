@@ -1,7 +1,5 @@
 package com.ankit.whatsyap
 
-enum class Filter { All, Groups, People, Unread, Archived, Locked }
-
 data class AccountState(
     val account: Account,
     val online: Boolean,
@@ -10,6 +8,8 @@ data class AccountState(
     val loading: Boolean = false,
     val contacts: ContactBook = ContactBook.Empty,
     val exits: Map<String, GroupExit> = emptyMap(),
+    /** Until when WhatsApp lets this account write to nobody new, 0 when it isn't restricted. */
+    val newChatsUntil: Long = 0,
 ) {
     fun readOnly(jid: String) = exits[jid].readOnly
     val unread get() = summaries.sumOf { if (it.chat.isCommunityParent || it.chat.metadataOnly || it.chat.locked) 0 else it.chat.unread }
@@ -99,7 +99,7 @@ fun communities(
                     .map { InboxRow(state.account, it, state.online, state.contacts) }
                     .sortedWith(
                         compareBy<InboxRow> { state.readOnly(it.chat.id) }
-                            .thenByDescending { it.chat.pinned }
+                            .thenByDescending { it.chat.communityPinned }
                             .thenByDescending { it.chat.updated }
                             .thenBy { it.account.id }
                             .thenBy { it.chat.id }
@@ -156,20 +156,13 @@ fun inbox(states: List<AccountState>, selected: String?, locked: Boolean = false
             .thenByDescending { it.chat.updated }.thenBy { it.account.id }.thenBy { it.chat.id })
         .toList()
 
-fun filterRows(rows: List<InboxRow>, filter: Filter, query: String): List<InboxRow> {
+fun filterRows(rows: List<InboxRow>, filter: ChatFilter, query: String): List<InboxRow> {
     val term = query.trim()
-    if (filter == Filter.All && term.isEmpty()) return rows.filterNot { it.chat.archived }
+    if (filter == ChatFilter.All && term.isEmpty()) return rows.filterNot { it.chat.archived }
     return rows.filter { row ->
         val chat = row.chat
-        if (chat.archived && filter != Filter.Archived && filter != Filter.Locked && term.isEmpty()) return@filter false
-        val matches = when (filter) {
-            Filter.Archived -> chat.archived
-            Filter.All, Filter.Locked -> true
-            Filter.Unread -> chat.unread > 0
-            Filter.Groups -> chat.groupChat
-            Filter.People -> !chat.groupChat
-        }
-        matches && (term.isEmpty() || row.contacts.matchesQuery(chat, term) ||
+        if (chat.archived && filter.id != ChatFilter.ARCHIVED && filter != ChatFilter.Locked && term.isEmpty()) return@filter false
+        filter.shows(row) && (term.isEmpty() || row.contacts.matchesQuery(chat, term) ||
             row.summary.lastText.orEmpty().contains(term, true) || chat.draft.contains(term, true))
     }
 }

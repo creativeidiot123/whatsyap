@@ -44,7 +44,9 @@ class RichTextTest {
         assertEquals("hi @Ana and @999999", plain("hi @42424 and @999999"))
         assertEquals("mail a@49151.de", plain("mail a@49151.de"))
         assertEquals(3 to "an", mentionQuery("hi @an", 6))
-        for (text in listOf("hi an", "me@an", "@an done")) assertNull(mentionQuery(text, text.length))
+        // Names have spaces too, so what follows a finished tag simply fits nobody.
+        assertEquals(0 to "an done", mentionQuery("@an done", 8))
+        for (text in listOf("hi an", "me@an", "@ an", "@an\ndone")) assertNull(mentionQuery(text, text.length))
         val members = listOf(GroupMember("42424@lid", "49151@s.whatsapp.net", false))
         assertEquals(listOf("42424@lid"), mentionedMembers(listOf("49151", "42424", "7"), members))
     }

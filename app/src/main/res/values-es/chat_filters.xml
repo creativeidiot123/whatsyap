@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="filter_new">Nuevo filtro</string>
+    <string name="filter_edit">Editar filtro</string>
+    <string name="filter_list_note">Arrastra para cambiar el orden. Desactiva lo que no necesites.</string>
+    <string name="filter_name">Nombre</string>
+    <string name="filter_show">Mostrar</string>
+    <string name="filter_kind_all">Todos los chats</string>
+    <string name="filter_kind_picked">Solo los chats que elija</string>
+    <string name="filter_unread_only">Solo chats no leídos</string>
+    <string name="filter_skip_muted">Excluir chats silenciados</string>
+    <string name="filter_not_muted">Sin silenciar</string>
+    <string name="filter_always">Mostrar siempre</string>
+    <string name="filter_never">No mostrar nunca</string>
+    <string name="filter_none_picked">Ninguno</string>
+    <string name="filter_need_name">Ponle un nombre al filtro</string>
+    <string name="filter_need_chat">Elige al menos un chat</string>
+    <string name="filter_delete">Eliminar filtro</string>
+    <string name="filter_delete_ask">¿Eliminar este filtro?</string>
+    <string name="filter_delete_note">Tus chats se quedan donde están.</string>
+    <string name="filter_hide">Ocultar de los filtros</string>
+    <string name="filter_empty">No hay chats en este filtro</string>
+    <string name="filter_account_note">Solo los chats de esta cuenta</string>
+    <string name="filter_account_gone">Cuenta no vinculada</string>
+    <string name="filter_archived_note">Aparece cuando tienes chats archivados</string>
+    <string name="filter_move_up">Subir</string>
+    <string name="filter_move_down">Bajar</string>
+    <plurals name="filter_chat_count">
+        <item quantity="one">%1$d chat</item>
+        <item quantity="many">%1$d chats</item>
+        <item quantity="other">%1$d chats</item>
+    </plurals>
+    <plurals name="filter_matches">
+        <item quantity="one">Muestra %1$d chat ahora</item>
+        <item quantity="many">Muestra %1$d chats ahora</item>
+        <item quantity="other">Muestra %1$d chats ahora</item>
+    </plurals>
+</resources>

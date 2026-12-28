@@ -327,7 +327,7 @@ impl Batch {
     }
 
     pub(super) fn contact(&mut self, frame: ContactFrame<'_>) -> HookResult {
-        if !(frame.jid.is_pn() || frame.jid.is_lid()) {
+        if !(frame.jid.is_pn() || frame.jid.is_lid()) || frame.jid.user.is_empty() {
             return Ok(());
         }
         let saved = trim_bounded(frame.saved_name, 256);
@@ -443,8 +443,14 @@ impl Batch {
 
     /// How far one of our messages got: 3 sent, 4 delivered, 5 read, 6 failed.
     pub(super) fn level(&mut self, chat: &Jid, alias: &str, id: &str, kind: u8) -> HookResult {
+        self.outcome(chat, alias, id, kind, 0)
+    }
+
+    /// A level, and for a failed one the number WhatsApp refused it with, or 0.
+    fn outcome(&mut self, chat: &Jid, alias: &str, id: &str, kind: u8, code: u16) -> HookResult {
         self.bytes.extend([kind, u8::from(chat.is_group())]);
-        self.bytes.extend([0; 16]);
+        self.bytes.extend([0; 8]);
+        self.bytes.extend(i64::from(code).to_be_bytes());
         self.field(&chat.to_non_ad_string())?;
         self.field(alias)?;
         self.field(id)?;
@@ -509,12 +515,15 @@ impl Incoming {
     }
 
     pub async fn progress(&self, client: &Client, event: &Event) {
+        let mut code = 0;
         let (chat, kind, ids) = match event {
             Event::ServerAck(a) if a.class.as_deref() == Some("message") => {
                 let Some(chat) = &a.from else { return };
+                let refused = crate::new_chats::refusal(a);
+                code = refused.unwrap_or(0);
                 (
                     chat,
-                    if a.error.is_some() { 6 } else { 3 },
+                    if refused.is_some() { 6 } else { 3 },
                     vec![a.id.clone()],
                 )
             }
@@ -571,7 +580,7 @@ impl Incoming {
                 if blank(id) {
                     continue;
                 }
-                if batch.level(chat, &alternate, id, kind).is_err() {
+                if batch.outcome(chat, &alternate, id, kind, code).is_err() {
                     return;
                 }
             }

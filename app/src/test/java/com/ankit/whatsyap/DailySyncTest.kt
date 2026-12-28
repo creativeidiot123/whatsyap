@@ -62,7 +62,8 @@ class DailySyncTest {
         assertTrue(dao.summaries().first().isEmpty())
         dao.receive(listOf(record(0, "m", "text"), record(15, "Old"), record(14, "m", "edited")), 1000)
         val row = dao.summaries().first().single()
-        assertTrue(row.chat.pinned && row.chat.archived)
+        assertTrue(row.chat.archived)
+        assertFalse(row.chat.pinned) // Pins stay in the app they were made in.
         assertEquals(9000L, row.chat.mutedUntil)
         assertEquals("Name", row.chat.title)
         assertEquals("edited", row.lastText)
@@ -85,11 +86,10 @@ class DailySyncTest {
     }
 
     @Test fun olderSettingsCannotUndoNewerUpdates() = runBlocking {
-        dao.receive(listOf(record(0, "m", "message"), record(10, "true", at = 300),
-            record(12, "9000", at = 200), record(13, "true", at = 400)), 1000)
-        dao.receive(listOf(record(10, "false"), record(12, "0"), record(13, "false")), 1000)
+        dao.receive(listOf(record(0, "m", "message"), record(12, "9000", at = 200), record(13, "true", at = 400)), 1000)
+        dao.receive(listOf(record(12, "0"), record(13, "false")), 1000)
         val current = requireNotNull(dao.find(chat))
-        assertTrue(current.pinned && current.archived)
+        assertTrue(current.archived)
         assertEquals(9000L, current.mutedUntil)
         dao.receive(listOf(record(12, "0", at = 250)), 1000)
         assertEquals(0L, dao.find(chat)?.mutedUntil)

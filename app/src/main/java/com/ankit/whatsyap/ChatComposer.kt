@@ -34,16 +34,17 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** The "@name" being typed at the cursor: where the "@" is, and what follows it. */
+/** What follows the last "@" before the cursor, and where that is. It may have spaces, as names do. */
 internal fun mentionQuery(text: CharSequence, cursor: Int): Pair<Int, String>? {
     if (cursor !in 1..text.length) return null
-    val at = (cursor - 1 downTo maxOf(0, cursor - 30)).firstOrNull { text[it] == '@' || text[it].isWhitespace() } ?: return null
+    val at = (cursor - 1 downTo maxOf(0, cursor - 30)).firstOrNull { text[it] == '@' || text[it] == '\n' } ?: return null
     if (text[at] != '@' || (at > 0 && text[at - 1].isLetterOrDigit())) return null
-    return at to text.substring(at + 1, cursor)
+    return (at to text.substring(at + 1, cursor)).takeUnless { it.second.startsWith(' ') }
 }
 
 /** The addresses behind typed numbers. A number that isn't in the group mentions nobody. */
@@ -114,7 +115,7 @@ internal fun ChatComposer(
                 }
                 val label = stringResource(R.string.chat_input_placeholder)
                 val tagged = SpanStyle(color = colors.primary, fontWeight = FontWeight.Medium)
-                val names = remember(members) { members.associate { it.first.jid.substringBefore('@') to it.second } }
+                val names = remember(members) { members.associate { it.member.jid.substringBefore('@') to it.name } }
                 BasicTextField(text, Modifier.weight(1f).focusRequester(focus)
                     .contentReceiver(pasteReceiver)
                     .semantics { contentDescription = label }, readOnly = !active || saving,
@@ -205,26 +206,23 @@ private fun RecordHint(times: Int, done: () -> Unit) {
 
 /** Everyone else in the group, with the name to show. The roster is only asked for once an "@" is typed. */
 @Composable
-private fun mentionMembers(text: TextFieldState, state: AccountState, chatId: String): List<Pair<GroupMember, String>> {
+private fun mentionMembers(text: TextFieldState, state: AccountState, chatId: String): List<Taggable> {
     val wanted by remember(text) { derivedStateOf { '@' in text.text } }
     val profiles = LocalPeerProfiles.current[state.account.id]
     val roster by produceState(emptyList<GroupMember>(), wanted, profiles, chatId, state.online) {
         if (wanted && value.isEmpty()) value = profiles?.details(chatId)?.members.orEmpty().filterNot { it.mine }
     }
     return remember(roster, state.contacts) {
-        roster.map { it to it.contact(state).displayName.removePrefix("~") }
+        roster.map { member -> member.contact(state).let { Taggable(member, it.displayName.removePrefix("~"), it.phone) } }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun MentionSuggestions(text: TextFieldState, members: List<Pair<GroupMember, String>>, state: AccountState, chatId: String) {
+private fun MentionSuggestions(text: TextFieldState, members: List<Taggable>, state: AccountState, chatId: String) {
     val query = mentionQuery(text.text, text.selection.takeIf { it.collapsed }?.start ?: -1) ?: return
     val matches = remember(query.second, members) {
-        members.filter { (member, name) ->
-            query.second.isEmpty() || member.jid.startsWith(query.second) ||
-                name.split(' ').any { it.startsWith(query.second, ignoreCase = true) }
-        }.take(5)
+        members.asSequence().filter { it.matches(query.second, state.contacts) }.take(5).toList()
     }
     // Only people who are in the group appear here, so an empty roster means it isn't known yet.
     val everyone = members.isNotEmpty() && "all".startsWith(query.second, ignoreCase = true)
@@ -243,10 +241,10 @@ private fun MentionSuggestions(text: TextFieldState, members: List<Pair<GroupMem
                 Icon(Icons.Rounded.Groups, null, tint = MaterialTheme.colorScheme.onPrimary)
             }
         }
-        matches.forEachIndexed { index, (member, name) ->
+        matches.forEachIndexed { index, person ->
             val at = index + if (everyone) 1 else 0
-            MentionRow(at == 0, at == rows - 1, name, member.phone?.let(::formatPhoneFromJid)?.takeIf { it != name },
-                { insert(member.jid.substringBefore('@')) }) { MentionFace(member, state, chatId) }
+            MentionRow(at == 0, at == rows - 1, person.name, person.phone?.takeIf { it != person.name },
+                { insert(person.member.jid.substringBefore('@')) }) { MentionFace(person.member, state, chatId) }
         }
     }
 }
@@ -267,7 +265,8 @@ private fun MentionRow(first: Boolean, last: Boolean, name: String, detail: Stri
         face()
         Column {
             Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, maxLines = 1)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium.copy(
+                textDirection = if (detail.startsWith('+')) TextDirection.Ltr else TextDirection.Content), color = scheme.onSurfaceVariant, maxLines = 1)
         }
     }
 }

@@ -67,7 +67,7 @@ class WholeAppTest {
         // WhatsApp answers a question about someone right away: a group with a number, a person with a time.
         override suspend fun signal(chat: String, action: ChatAction, sender: String, ids: String): Boolean {
             if (action == ChatAction.RevokeMemberMessage) removed += "$chat $sender $ids"
-            if (action == ChatAction.Archive || action == ChatAction.Unarchive || action == ChatAction.Pin) sent += chat to action
+            if (action == ChatAction.Archive || action == ChatAction.Unarchive) sent += chat to action
             if (action == ChatAction.Subscribe) {
                 chats.follow(chat)
                 typing.tryEmit(
@@ -131,6 +131,17 @@ class WholeAppTest {
         }
         shoot("failed")
         fail("Can't press exactly $label")
+    }
+
+    private suspend fun type(text: String) {
+        repeat(50) {
+            val field = run.uiAutomation.rootInActiveWindow?.let { root -> nodes(root).firstOrNull { it.isEditable && it.isFocused } }
+            val words = android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text) }
+            if (field?.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, words) == true) return
+            delay(100)
+        }
+        shoot("failed")
+        fail("Can't type $text")
     }
 
     private fun back() = run.uiAutomation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
@@ -231,6 +242,13 @@ class WholeAppTest {
             writes(group, "43@lid", PeerActivity.Idle)
             await(words(R.string.peer_online_count, 12))
             shoot("group_online")
+            // What Linus wrote doesn't have his name in it, only his number behind it.
+            press(words(R.string.search_messages))
+            type("@linus")
+            await("1 / 3")
+            shoot("search_person")
+            press(words(R.string.close))
+            gone("1 / 3")
             press(words(R.string.pinned_all))
             delay(1_500)
             val sheet = await(words(R.string.pinned_all), last = true)
@@ -335,18 +353,56 @@ class WholeAppTest {
             assertTrue(top(await("Chess Club")) < top(await(words(R.string.community_other_groups))))
             withTimeout(15_000) { while (stopped.size < 3) delay(100) }
 
-            // WhatsApp unpins what is archived. Undo has to bring the pin back too.
-            val walks = ThreadKey(account.id, "2@g.us")
+            // Pinned from here, by the row and from the open chat, the group is pinned in its community only.
             val model = androidx.lifecycle.ViewModelProvider(activity)[InboxModel::class.java]
+            suspend fun pins(chats: Boolean, community: Boolean) {
+                repeat(300) { if (store.find(group)!!.run { pinned == chats && communityPinned == community }) return; delay(50) }
+                shoot("failed")
+                store.find(group)!!.run { fail("Wanted pins chats=$chats community=$community, got $pinned $communityPinned") }
+            }
+            press("Compose Developers", ACTION_LONG_CLICK, last = true)
+            press(words(R.string.chat_action_pin))
+            pins(chats = false, community = true)
+            await(words(R.string.message_info_pinned))
+            shoot("community_pinned")
+            press("Compose Developers", last = true)
+            await(words(R.string.chat_input_placeholder))
+            press(words(R.string.chat_menu), last = true)
+            press(words(R.string.chat_action_unpin))
+            pins(chats = false, community = false)
+            press(words(R.string.chat_menu), last = true)
+            press(words(R.string.chat_action_pin))
+            pins(chats = false, community = true)
+            // The menu takes a Back that comes while it closes.
+            await(words(R.string.chat_menu))
+            back()
+            await(words(R.string.nav_communities))
+            store.pinInCommunity(group, false)
+            // The same group opened from Chats is pinned in Chats only.
+            press(words(R.string.nav_chats), last = true)
+            gone(words(R.string.community_other_groups)) // Its row is in the community too.
+            press("The list keeps its position")
+            await(words(R.string.chat_input_placeholder))
+            press(words(R.string.chat_menu), last = true)
+            press(words(R.string.chat_action_pin))
+            pins(chats = true, community = false)
+            await(words(R.string.chat_menu))
+            back()
+            await("At the lake")
+            store.pin(group, false)
+
+            // Archiving and undoing it leave the pin alone.
+            val walks = ThreadKey(account.id, "2@g.us")
             store.pin(walks.chatId, true)
-            withTimeout(15_000) { while (model.accounts.value.flatMap { it.summaries }.none { it.chat.id == walks.chatId && it.chat.pinned }) delay(50) }
             run.runOnMainSync { model.archiveAll(listOf(walks), true) }
             withTimeout(15_000) { while (model.extras.undo.value == null) delay(50) }
-            store.pin(walks.chatId, false)
-            assertTrue(store.find(walks.chatId)!!.archived)
+            assertTrue(store.find(walks.chatId)!!.run { archived && pinned })
+            // Undo looks at what is on screen, so wait until the archived chat shows there.
+            withTimeout(15_000) { while (model.accounts.value.flatMap { it.summaries }.none { it.chat.id == walks.chatId && it.chat.archived }) delay(50) }
             run.runOnMainSync { model.undoArchive() }
-            withTimeout(15_000) { while (store.find(walks.chatId)!!.run { archived || !pinned }) delay(50) }
-            assertEquals(listOf(ChatAction.Archive, ChatAction.Pin), sent.filter { it.first == walks.chatId }.map { it.second })
+            withTimeout(15_000) { while (store.find(walks.chatId)!!.archived) delay(50) }
+            assertTrue(store.find(walks.chatId)!!.pinned)
+            assertEquals(listOf(ChatAction.Archive, ChatAction.Unarchive), sent.filter { it.first == walks.chatId }.map { it.second })
             store.pin(walks.chatId, false)
             press(words(R.string.nav_you), last = true)
             await(words(R.string.starred_title))
@@ -375,6 +431,9 @@ class WholeAppTest {
             press(words(R.string.ui_home_appearance_search))
             await(words(R.string.full_screen_status_viewer_back))
             assertEquals(row, top(await("At the lake")))
+            type("@linus")
+            await("keeps its position")
+            shoot("search_person_home")
             press(words(R.string.full_screen_status_viewer_back))
 
             press(words(R.string.home_menu))
@@ -384,6 +443,8 @@ class WholeAppTest {
             shoot("settings")
             press(words(R.string.settings_quiet_closed))
             withTimeout(5_000) { while (AppPreferencesStore.quietClosedChats(app)) delay(50) }
+            val before = stopped.toList()
+            assertEquals(listOf(group, linus, "7@g.us"), before.take(3))
             shoot("settings_quiet_off")
             back()
             gone(words(R.string.settings_appearance))
@@ -393,7 +454,7 @@ class WholeAppTest {
             back()
             gone(words(R.string.chat_input_placeholder))
             delay(6_000)
-            assertEquals("The setting is off", listOf(group, linus, "7@g.us"), stopped.toList())
+            assertEquals("The setting is off", before, stopped.toList())
             prefs.setQuietClosedChats(true)
 
             // Sideways there is space for the inbox and a chat. From here on Android draws the app's own content.
@@ -412,12 +473,12 @@ class WholeAppTest {
             await(words(R.string.chat_input_placeholder))
             // Each turn replaced the screen, but the chat is still open.
             delay(6_000)
-            assertEquals("The open chat went quiet", listOf(group, linus, "7@g.us"), stopped.toList())
+            assertEquals("The open chat went quiet", before, stopped.toList())
             back()
             await(words(R.string.chat_choose))
             await("At the lake")
-            withTimeout(15_000) { while (stopped.size < 4) delay(100) }
-            assertEquals(listOf(group, linus, "7@g.us", ada), stopped.toList())
+            withTimeout(15_000) { while (stopped.size <= before.size) delay(100) }
+            assertEquals(before + ada, stopped.toList())
         } finally {
             run.uiAutomation.setRotation(UiAutomation.ROTATION_UNFREEZE)
             run.runOnMainSync {

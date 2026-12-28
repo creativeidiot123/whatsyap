@@ -132,6 +132,7 @@ internal fun WhatsYapApp(model: InboxModel = viewModel(), alert: String? = null,
     }
     val error by model.error.collectAsStateWithLifecycle()
     val prefs by model.prefs.collectAsStateWithLifecycle()
+    val filters by model.filters.state.collectAsStateWithLifecycle()
     val unlocked by model.unlocked.collectAsStateWithLifecycle()
     // The message a search result points at, until the conversation has scrolled to it.
     var target by remember { mutableStateOf<String?>(null) }
@@ -139,7 +140,6 @@ internal fun WhatsYapApp(model: InboxModel = viewModel(), alert: String? = null,
     val actions = remember(model) {
         InboxActions(
             pin = model::pin,
-            pinAll = model::pinAll,
             archiveAll = model::archiveAll,
             muteAll = model::muteAll,
             setReadAll = model::setChatsRead,
@@ -189,7 +189,7 @@ internal fun WhatsYapApp(model: InboxModel = viewModel(), alert: String? = null,
                                         openAccountSettings = { nav.open(Screen.AccountPage(it)) }, tool = { tool = it },
                                         accountSettings = model.accountSettings,
                                         change = change,
-                                        onSetShowUnread = model::setShowUnreadFilter,
+                                        filters = filters, changeFilters = { edit -> model.filters.change(accounts.map { it.account.id }, edit) },
                                         findMessages = model::searchAll,
                                         openMessage = { key, id -> target = id; nav.openChat(key) },
                                         unlocked = unlocked, unlock = model::unlockChats,
@@ -212,8 +212,8 @@ internal fun WhatsYapApp(model: InboxModel = viewModel(), alert: String? = null,
                                                 (source.account.id != owner.account.id || it.chat.id != current.id) }
                                         }
                                         Conversation(model, owner, current, unread, screen == nav.stack.last() && !storage && !picker && story == null,
-                                            { nav.leave(screen) }, { picker = true }, nav::openChat,
-                                            target.takeIf { thread == active }, { target = null }, nav.visits.takeIf { thread == nav.chat })
+                                            { nav.leave(screen) }, { picker = true }, { nav.openChat(it) },
+                                            target.takeIf { thread == active }, { target = null }, nav.visits.takeIf { thread == nav.chat }, nav.place)
                                     }
                                 }
                             }

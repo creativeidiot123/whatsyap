@@ -14,6 +14,8 @@ internal class LinkStatus(
     val phase: LinkPhase,
     val qr: WebState.Pairing? = null,
     val saved: Boolean = false,
+    /** While cooling, when the wait ends. While linked, until when no new chat can be started. 0 for neither. */
+    val until: Long = 0,
 )
 
 /** The accounts that are linked, in slot order. The first one needs no color to tell it apart. */
@@ -29,7 +31,7 @@ internal class LinkedAccounts(app: Application, private val scope: CoroutineScop
             .first { LinkPhase.Opening !in it }
         return phases.any { it in listOf(LinkPhase.Online, LinkPhase.Offline, LinkPhase.Cooling) }
     }
-    val links = combine(slots.map { it.status }) { it.toList() }
+    val links = combine(slots.map { it.shown }) { it.toList() }
         .stateIn(scope, SharingStarted.Eagerly, slots.map { it.status.value })
 
     init {
@@ -97,6 +99,11 @@ internal class LinkSlot(
 ) {
     val status = MutableStateFlow(LinkStatus(LinkPhase.Empty))
     val inbox = MutableStateFlow<AccountState?>(null)
+    /** The status with what only a linked account knows. */
+    val shown = combine(status, inbox.map { it?.newChatsUntil ?: 0L }.distinctUntilChanged()) { link, until ->
+        if (until > 0 && link.phase in listOf(LinkPhase.Online, LinkPhase.Offline)) LinkStatus(link.phase, saved = link.saved, until = until)
+        else link
+    }
     var writer: AccountWriter? = null
         private set
     private var activeWeb: WebConnection? = null
@@ -194,7 +201,7 @@ internal class LinkSlot(
                     }
                     WebState.Online, WebState.Restored, WebState.Offline, is WebState.Cooling -> {
                         if (state is WebState.Cooling && !state.paired) {
-                            status.value = LinkStatus(LinkPhase.Cooling, saved = hadAccount)
+                            status.value = LinkStatus(LinkPhase.Cooling, saved = hadAccount, until = state.until)
                             return@collect
                         }
                         if (writer == null) {
@@ -210,6 +217,7 @@ internal class LinkSlot(
                             launch { web.deliverMessages() }
                             launch { web.deliverStatuses() }
                             launch { web.deliverReads() }
+                            launch { web.matchNames() }
                             launch { observeInbox(web, account, attempts) }
                             host?.let { launch { it.observe(web, session) } }
                         }
@@ -221,7 +229,7 @@ internal class LinkSlot(
                             WebState.Online -> LinkPhase.Online
                             is WebState.Cooling -> LinkPhase.Cooling
                             else -> LinkPhase.Offline
-                        }, saved = true)
+                        }, saved = true, until = (state as? WebState.Cooling)?.until ?: 0)
                     }
                     else -> stop.complete(false)
                 }
@@ -240,7 +248,9 @@ internal class LinkSlot(
             WebState.StorageFailure, WebState.PairFailed, WebState.Closed, is WebState.Exited -> LinkPhase.Failed
             else -> LinkPhase.Empty
         }
-        when (web.unlink()) {
+        val ended = web.unlink()
+        if (ended != Shutdown.Failed) host?.accountUnlinked(index)
+        when (ended) {
             Shutdown.Closed -> LinkPhase.Unlinked
             Shutdown.LocalOnly -> LinkPhase.LocalOnly
             Shutdown.Failed -> LinkPhase.Failed
@@ -260,6 +270,8 @@ internal class LinkSlot(
             AccountState(display, state == WebState.Online, rows, statuses, contacts = contacts)
         }.combine(web.exits?.states ?: flowOf(emptyMap())) { accountState, exits ->
             accountState.copy(exits = exits)
+        }.combine(web.newChatsUntil.untilOver()) { accountState, until ->
+            accountState.copy(newChatsUntil = until)
         }.collect {
             if (first) {
                 withContext(Dispatchers.IO) { attempts.ready() }
@@ -333,6 +345,7 @@ internal class LinkSlot(
             var removed = false
             try {
                 removed = retire()
+                if (removed) host?.accountUnlinked(index)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: LinkageError) {
@@ -367,7 +380,7 @@ private suspend fun WebConnection.deliverLane(media: Boolean) {
     while (currentCoroutineContext().isActive) {
         state.first { it == WebState.Online }
         val item = store.nextPending(media).filterNotNull().first()
-        if (state.value != WebState.Online) continue
+        if (state.value != WebState.Online || holdBack(item)) continue
         if (submit(ThreadKey(accountId, item.chatId), item.id) != Submission.Rejected ||
             state.value != WebState.Online) continue
         if (refused == item.id) store.finish(item.chatId, item.id, Delivery.Failed)

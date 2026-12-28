@@ -74,6 +74,71 @@ struct SenderHint {
     at: i64,
 }
 
+/// The names an old message gives its sender. Kept without a name too: their number may still be known.
+fn hint(hints: &mut HashMap<String, SenderHint>, web: &wa::WebMessageInfo, info: &MessageInfo) {
+    let sender = info.source.sender.to_non_ad();
+    if info.source.is_from_me || !(sender.is_pn() || sender.is_lid()) {
+        return;
+    }
+    let at = info.timestamp.as_millis();
+    let push = web.push_name.as_deref().map_or("", clean_push_name);
+    let verified = web.verified_biz_name.as_deref();
+    let verified = verified.map_or("", |name| trim_bounded(name, 256));
+    let known = hints
+        .entry(sender.to_string())
+        .or_insert_with(|| SenderHint {
+            jid: sender,
+            push_name: String::new(),
+            verified_name: String::new(),
+            at,
+        });
+    let newer = at >= known.at;
+    if !push.is_empty() && (newer || known.push_name.is_empty()) {
+        known.push_name = push.to_owned();
+    }
+    if !verified.is_empty() && (newer || known.verified_name.is_empty()) {
+        known.verified_name = verified.to_owned();
+    }
+    known.at = known.at.max(at);
+}
+
+/// Who posted an update that was already up when this device was linked, and when.
+/// `me` stands in for the author of our own, which the phone may leave out.
+pub(super) fn past_update(web: &wa::WebMessageInfo, me: Option<&Jid>) -> Option<MessageInfo> {
+    use wa::web_message_info::StubType;
+    if matches!(
+        web.message_stub_type,
+        Some(StubType::REVOKE | StubType::ADMIN_REVOKE)
+    ) {
+        return None;
+    }
+    let key = web.key.as_option()?;
+    let chat = Jid::status_broadcast();
+    if key
+        .remote_jid
+        .as_deref()
+        .is_some_and(|jid| jid != chat.to_string())
+    {
+        return None;
+    }
+    let seconds = i64::try_from(web.message_timestamp?).ok()?;
+    let mut info = MessageInfo {
+        id: key.id.as_deref()?.into(),
+        timestamp: from_millis(seconds.checked_mul(1000)?)?,
+        ..Default::default()
+    };
+    info.source.chat = chat;
+    info.source.is_from_me = key.from_me.unwrap_or_default();
+    let named = [key.participant.as_deref(), web.participant.as_deref()];
+    info.source.sender = named
+        .into_iter()
+        .flatten()
+        .filter_map(|jid| jid.parse::<Jid>().ok())
+        .find(|jid| !jid.user.is_empty())
+        .or_else(|| me.filter(|_| info.source.is_from_me).cloned())?;
+    Some(info)
+}
+
 impl Batch {
     fn community_meta(
         &mut self,
@@ -227,12 +292,6 @@ impl Incoming {
                 super::records::LOCK,
                 l.timestamp.as_millis(),
                 l.action.locked.unwrap_or(false).to_string(),
-            ),
-            Event::PinUpdate(p) => (
-                &p.jid,
-                10,
-                p.timestamp.as_millis(),
-                p.action.pinned.unwrap_or(false).to_string(),
             ),
             Event::MarkChatAsReadUpdate(r) => (
                 &r.jid,
@@ -413,36 +472,7 @@ impl HistorySyncCaptureHook for Incoming {
                         .and_then(|p| p.parse().ok())
                         .unwrap_or_else(|| chat.clone());
                     info.source.is_from_me = key.from_me.unwrap_or_default();
-                    if !info.source.is_from_me
-                        && (info.source.sender.is_pn() || info.source.sender.is_lid())
-                    {
-                        let push = web.push_name.as_deref().map(clean_push_name).unwrap_or("");
-                        let verified = web
-                            .verified_biz_name
-                            .as_deref()
-                            .map(|s| trim_bounded(s, 256))
-                            .unwrap_or("");
-                        // Kept without a name too: the sender's number may still be known.
-                        let sender_key = info.source.sender.to_non_ad_string();
-                        sender_hints
-                            .entry(sender_key)
-                            .and_modify(|h| {
-                                let newer = stamp >= h.at;
-                                if !push.is_empty() && (newer || h.push_name.is_empty()) {
-                                    h.push_name = push.to_owned();
-                                }
-                                if !verified.is_empty() && (newer || h.verified_name.is_empty()) {
-                                    h.verified_name = verified.to_owned();
-                                }
-                                h.at = h.at.max(stamp);
-                            })
-                            .or_insert_with(|| SenderHint {
-                                jid: info.source.sender.to_non_ad(),
-                                push_name: push.to_owned(),
-                                verified_name: verified.to_owned(),
-                                at: stamp,
-                            });
-                    }
+                    hint(&mut sender_hints, web, &info);
                     // The chat's timer says nothing about messages from before it was turned on.
                     let timer = msg
                         .get_base_message()
@@ -557,6 +587,27 @@ impl HistorySyncCaptureHook for Incoming {
         let remainder = stream.remainder()?;
         let mut alias_cache: HashMap<String, String> =
             bidirectional_aliases(&remainder.phone_number_to_lid_mappings, &conv_pairs);
+        let device = client.persistence_manager().get_device_snapshot();
+        let me = device.pn.as_ref().or(device.lid.as_ref());
+        for web in &remainder.status_v3_messages {
+            let (Some(info), Some(msg)) = (past_update(web, me), web.message.as_option()) else {
+                continue;
+            };
+            hint(&mut sender_hints, web, &info);
+            let mut row = Batch::default();
+            // Kotlin drops the ones that are over a day old. One that can't be encoded is left out.
+            if row.push(&info, msg, None, "").is_err() || row.count == 0 {
+                continue;
+            }
+            if web.status_already_viewed == Some(true) && row.bytes[0] & !32 == 18 {
+                row.bytes[1] |= super::records::SEEN;
+            }
+            if batch.count >= 128 || batch.bytes.len() + row.bytes.len() > MAX_BYTES {
+                self.commit(std::mem::take(&mut batch)).await?;
+            }
+            batch.bytes.extend(row.bytes);
+            batch.count += row.count;
+        }
         for contact in &remainder.inline_contacts {
             let saved_name = contact
                 .full_name

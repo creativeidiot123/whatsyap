@@ -138,6 +138,8 @@ internal class VoiceRecorder(
         } finally { recorder.release() }
         require(length() >= 1000 && file.length() in 1..MEDIA_LIMIT)
         val duration = (length() / 1000).toInt()
+        // Only after the length is known, because that clock is still running.
+        if (opus) optionalWork("voice note repacking") { repackVoice(file) }
         // Without Opus, WhatsApp only accepts the clip as an ordinary audio file.
         return if (opus) MediaSpec(MediaKind.Voice, "audio/ogg; codecs=opus", "voice.ogg", file.length(), duration, preview = waveform(peaks))
             else MediaSpec(MediaKind.Audio, "audio/mp4", "recording.m4a", file.length(), duration)

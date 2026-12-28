@@ -106,6 +106,9 @@ internal class WebCallbacks(store: ChatStore? = null) {
     val activity = kotlinx.coroutines.flow.MutableSharedFlow<PeerPresence>(extraBufferCapacity = 64)
     private val current = MutableStateFlow<WebState>(WebState.Offline)
     val state = current.asStateFlow()
+    private val noNewChats = MutableStateFlow(0L)
+    /** Until when WhatsApp lets this account write to nobody new, 0 when it isn't restricted. */
+    val newChatsUntil = noNewChats.asStateFlow()
     private val commits = Mutex()
     private var pairCodeInterrupted = false
 
@@ -115,6 +118,11 @@ internal class WebCallbacks(store: ChatStore? = null) {
         if (previous == WebState.Closed || previous == WebState.StorageFailure ||
             previous is WebState.Restricted || previous == WebState.PairFailed ||
             previous == WebState.Outdated || previous is WebState.Exited) return
+        // The engine usually asks for it again, so it may still arrive. If it doesn't, nothing else shows that it is missing.
+        if (code == 27) {
+            android.util.Log.w("WhatsYap", if (deadline == 1L) "A status came without its content" else "A status could not be opened yet")
+            return
+        }
         if (code in 20..25) {
             val event = when (code) {
                 20 -> PeerActivity.Offline
@@ -127,6 +135,11 @@ internal class WebCallbacks(store: ChatStore? = null) {
             val count = if (code == 25) deadline.coerceIn(0, Int.MAX_VALUE.toLong()).toInt() else 0
             if (previous == WebState.Online) activity.tryEmit(PeerPresence(payload.substringBefore('\n'), event,
                 if (code == 25) 0 else deadline.coerceAtLeast(0), payload.substringAfter('\n', ""), count))
+            return
+        }
+        if (code == 26) {
+            if (noNewChats.value != deadline) android.util.Log.i("WhatsYap", if (deadline > 0) "New chats restricted" else "New chats allowed")
+            noNewChats.value = deadline
             return
         }
         // Never log the payload: it can hold a QR code, a pairing code or an identity.
@@ -235,6 +248,8 @@ internal class WebCallbacks(store: ChatStore? = null) {
                 update(6, 0, "")
                 return@withLock false
             }
+            for (event in events) if (event is ChatEvent.Progress && event.level == Delivery.Failed)
+                android.util.Log.w("WhatsYap", "WhatsApp refused a message: ${event.refusal}")
             // Optional work cannot reverse a durable Room commit.
             if (queue != null) optionalWork("media queue") { media?.forEach(queue) }
             optionalWork("notifications") { alerts?.enqueue(fresh, events) }
@@ -329,8 +344,7 @@ internal val ChatAction.code: Int get() = when (this) {
     ChatAction.Read -> 0
     ChatAction.Typing -> 1
     ChatAction.Paused -> 2
-    ChatAction.Pin -> 3
-    ChatAction.Unpin -> 4
+    // 3 and 4 pinned a chat in WhatsApp.
     ChatAction.Subscribe -> 5
     ChatAction.Played -> 6
     ChatAction.Recording -> 7
@@ -373,6 +387,7 @@ internal interface WebConnection : ChatSignals, SettingsSession {
     suspend fun leaveGroup(jid: String) = Unit
     val store: ChatStore
     val state: kotlinx.coroutines.flow.StateFlow<WebState>
+    val newChatsUntil: kotlinx.coroutines.flow.StateFlow<Long> get() = NO_LIMIT
     suspend fun start(): Boolean
     suspend fun pairCode(phone: String): Boolean = false
     suspend fun cancelPairCode(): Boolean = false
@@ -394,6 +409,7 @@ internal class WebSession private constructor(
     override val exits: GroupExits,
 ) : WebConnection {
     override val state = callbacks.state
+    override val newChatsUntil = callbacks.newChatsUntil
     override val activity = callbacks.activity
     private val present = MutableStateFlow(false)
     override val announced = combine(present, callbacks.state) { here, link -> here && link == WebState.Online }

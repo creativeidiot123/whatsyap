@@ -39,7 +39,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
         if (!show) MessageAlerts.forget(getApplication())
     }
     fun setQuietClosedChats(on: Boolean) = prefsStore.setQuietClosedChats(on)
-    fun setShowUnreadFilter(show: Boolean) = prefsStore.setShowUnreadFilter(show)
+    internal val filters = (app as WebApp).filters
     val accounts = linked.accounts
         .onEach(accountSettings::retainAccounts)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -127,14 +127,16 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal suspend fun searchChat(key: ThreadKey, term: String): List<Message> =
-        writer(key.accountId)?.store?.search(key.chatId, term, 200).orEmpty()
+        writer(key.accountId)?.store?.searchWithPeople(key.chatId, term, contacts(key.accountId), 200).orEmpty()
+
+    private fun contacts(accountId: String) = accounts.value.firstOrNull { it.account.id == accountId }?.contacts ?: ContactBook.Empty
 
     /** Messages in every visible account. Locked chats are left out by the query itself. */
     internal suspend fun searchAll(selected: String?, term: String): List<MessageHit> {
         if (term.trim().length < 2) return emptyList()
         return inbox(accounts.value, selected).groupBy { it.account.id }.flatMap { (id, rows) ->
             val chats = rows.associateBy { it.chat.id }
-            writer(id)?.store?.search(null, term, 50).orEmpty().mapNotNull { hit ->
+            writer(id)?.store?.searchWithPeople(null, term, contacts(id), 50).orEmpty().mapNotNull { hit ->
                 chats[hit.chatId]?.let { MessageHit(it, hit) }
             }
         }.sortedByDescending { it.message.time }.take(50)
@@ -272,25 +274,15 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     fun pinCommunity(key: ThreadKey, fallbackTitle: String = "") =
         write(key.accountId) { toggleCommunityPin(key.chatId, fallbackTitle) }
 
-    fun pin(key: ThreadKey) {
-        val session = writer(key.accountId) ?: return
-        if (!session.account.live) {
-            write(key.accountId) { togglePin(key.chatId) }
-            return
-        }
-        run(session, R.string.error_pin_chat) {
-            val value = !(store.find(key.chatId)?.pinned ?: return@run)
-            check(signals?.signal(key.chatId, if (value) ChatAction.Pin else ChatAction.Unpin) == true)
-            write { pin(key.chatId, value) }
+    /** Pins belong to this app, so WhatsApp is not told about them. */
+    fun pin(keys: List<ThreadKey>, pinned: Boolean, place: PinPlace) {
+        for ((accountId, group) in keys.distinct().groupBy { it.accountId }) write(accountId) {
+            for (key in group) when (place) {
+                PinPlace.Chats -> pin(key.chatId, pinned)
+                PinPlace.Communities -> pinInCommunity(key.chatId, pinned)
+            }
         }
     }
-
-    fun pinAll(keys: List<ThreadKey>, pinned: Boolean) = runChatBatch(
-        keys = keys,
-        failure = R.string.error_pin_chat,
-        remote = { chatId -> signals?.signal(chatId, if (pinned) ChatAction.Pin else ChatAction.Unpin) == true },
-        local = { chatId -> pin(chatId, pinned) },
-    )
 
     fun archiveAll(keys: List<ThreadKey>, archived: Boolean) = archive(keys, archived, undoable = true)
 
@@ -298,15 +290,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     fun undoArchive() {
         val last = extras.undo.value ?: return
         extras.forgetUndo()
-        archive((last.keys - last.pinned).toList(), !last.archived, undoable = false)
-        val now = SystemClock.now()
-        // Pinning takes a chat out of the archive too, for WhatsApp in the same step.
-        runChatBatch(
-            keys = last.pinned.toList(),
-            failure = R.string.error_archive,
-            remote = { chatId -> signals?.signal(chatId, ChatAction.Pin) == true },
-            local = { chatId -> setArchivedLocal(chatId, false, now); pin(chatId, true) },
-        )
+        archive(last.keys.toList(), !last.archived, undoable = false)
     }
 
     private fun archive(keys: List<ThreadKey>, archived: Boolean, undoable: Boolean) {
@@ -320,7 +304,7 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
             local = { chatId -> setArchivedLocal(chatId, archived, now) },
             afterEach = { key ->
                 if (archived) cancelAlert(key)
-                if (undoable) extras.moved(key, archived, known[key]?.pinned == true)
+                if (undoable) extras.moved(key, archived)
             },
         )
     }

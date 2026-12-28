@@ -47,4 +47,11 @@
     <string name="sync_archived">Archiviati</string>
     <string name="peer_typing">Sta scrivendo…</string>
     <string name="peer_recording">Sta registrando…</string>
+    <string name="refused_code">WhatsApp ha rifiutato questo messaggio (codice %1$d).</string>
+    <string name="refused_stranger">WhatsApp ha rifiutato questo messaggio. Forse questa persona deve scriverti per prima.</string>
+    <string name="refused_new_chats">Non inviato. WhatsApp limitava le nuove chat di questo account.</string>
+    <string name="refused_new_chats_until">Non inviato. Questo account non può avviare nuove chat fino a: %1$s.</string>
+    <string name="link_wait_until">Pausa temporanea fino a: %1$s.</string>
+    <string name="link_online_no_new_chats">Online. Impossibile avviare nuove chat fino a: %1$s.</string>
+    <string name="link_offline_no_new_chats">Offline. Impossibile avviare nuove chat fino a: %1$s.</string>
 </resources>

@@ -254,4 +254,37 @@ class WebSessionTest {
             b.close()
         }
     }
+
+    // The JVM tests cover every older version. This one runs the newest step on the phone's own SQLite.
+    @Test fun aVersion12DatabaseUpgradesOnThePhone() = runBlocking {
+        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 34) // DROP COLUMN needs a recent SQLite.
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val account = Account("web-test-upgrade", "A")
+        val name = "preview-${account.id}.db"
+        context.deleteDatabase(name)
+        try {
+            AccountDatabase.open(context, account).run {
+                store().insertChat(Chat("7@lid", "Ada", draft = "half a thought"))
+                store().append(Message("7@lid", "m", 5, "not sent", "You", Delivery.Failed))
+                close()
+            }
+            android.database.sqlite.SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, 0).use {
+                it.execSQL("ALTER TABLE Message DROP COLUMN refusal")
+                it.execSQL("ALTER TABLE Chat DROP COLUMN communityPinned")
+                it.execSQL("UPDATE room_master_table SET identity_hash = '551f42056f7acdf061397561b66f611a'")
+                it.version = 12
+            }
+            val db = AccountDatabase.open(context, account)
+            try {
+                val message = db.store().message("7@lid", "m")!!
+                assertEquals(listOf("not sent", Delivery.Failed, 0), listOf(message.text, message.delivery, message.refusal))
+                assertEquals("half a thought", db.store().find("7@lid")!!.draft)
+                assertEquals(false, db.store().find("7@lid")!!.communityPinned)
+                db.store().retry("7@lid", "m")
+                db.store().holdBack("7@lid", "m", HELD_BACK)
+                assertEquals(HELD_BACK, db.store().message("7@lid", "m")!!.refusal)
+            } finally { db.close() }
+        } finally { context.deleteDatabase(name) }
+        Unit
+    }
 }

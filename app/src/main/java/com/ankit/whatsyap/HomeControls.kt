@@ -257,21 +257,21 @@ internal fun HomeFilterBar(
 ) {
     val haptics = LocalHapticFeedback.current
     // The filters open the chat rows as a bare connected button group (no pill behind it).
-    // The row scrolls sideways edge to edge when the buttons don't fit.
+    // They scroll sideways when they don't fit. The Edit filters button stays in sight.
     val filterScroll = rememberScrollState()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 6.dp)
-            .horizontalScrollEdgeFade(filterScroll)
-            .horizontalScroll(filterScroll)
-            .padding(horizontal = 16.dp),
+            .padding(top = 12.dp, bottom = 6.dp, end = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (segments.isNotEmpty()) {
-            HomeFilterButtonGroup(segments = segments, reducedMotion = reducedMotion)
-        }
+            Box(Modifier.weight(1f, fill = false).horizontalScrollEdgeFade(filterScroll).horizontalScroll(filterScroll)
+                .padding(start = 16.dp)) {
+                HomeFilterButtonGroup(segments = segments, reducedMotion = reducedMotion)
+            }
+        } else Spacer(Modifier.width(8.dp))
         // Same height, tonal color and press shape-morph as the filter buttons beside it.
         FilledTonalIconButton(
             onClick = {
@@ -296,7 +296,7 @@ internal data class HomeFilterSegment(
     val label: String,
     val checked: Boolean,
     val onClick: () -> Unit,
-    /** Shown in place of the label, which then only screen readers use. */
+    /** Shown before the label. */
     val icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     /** Some chats in this filter have new messages: shows a small dot. */
     val hasNew: Boolean = false,
@@ -348,9 +348,9 @@ internal fun HomeFilterButtonGroup(segments: List<HomeFilterSegment>, reducedMot
                             Spacer(modifier = Modifier.width(8.dp))
                         }
                     }
-                    if (segment.icon != null) Icon(segment.icon, segment.label, Modifier.size(20.dp),
+                    if (segment.icon != null) Icon(segment.icon, null, Modifier.padding(end = 6.dp).size(20.dp),
                         tint = segment.tone?.first?.takeUnless { segment.checked } ?: LocalContentColor.current)
-                    else Text(
+                    Text(
                         text = segment.label,
                         style = if (segment.checked) MaterialTheme.typography.labelLargeEmphasized else MaterialTheme.typography.labelLarge,
                         maxLines = 1,

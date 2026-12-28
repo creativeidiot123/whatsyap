@@ -54,6 +54,24 @@ abstract class ChatStore : ExtraStore() {
         ORDER BY time DESC, Message.rowid DESC LIMIT :limit""")
     protected abstract suspend fun findText(chat: String?, a: String, b: String, c: String, limit: Int): List<Message>
 
+    /** Everyone who wrote, the latest first. */
+    @Query("""SELECT author FROM Message JOIN Chat ON Chat.id = Message.chatId
+        WHERE (Message.chatId = :chat OR (:chat IS NULL AND NOT Chat.locked)) AND delivery = 'Incoming'
+        GROUP BY author ORDER BY MAX(time) DESC""")
+    abstract suspend fun authors(chat: String?): List<String>
+
+    @Query("""SELECT Message.* FROM Message JOIN Chat ON Chat.id = Message.chatId
+        WHERE (Message.chatId = :chat OR (:chat IS NULL AND NOT Chat.locked))
+        AND NOT revoked AND NOT hidden AND substr(note, 1, 6) != 'group_' AND delivery = 'Incoming' AND author IN (:authors)
+        ORDER BY time DESC, Message.rowid DESC LIMIT :limit""")
+    abstract suspend fun writtenBy(chat: String?, authors: List<String>, limit: Int): List<Message>
+
+    @Query("""SELECT Message.* FROM Message JOIN Chat ON Chat.id = Message.chatId
+        WHERE (Message.chatId = :chat OR (:chat IS NULL AND NOT Chat.locked))
+        AND NOT revoked AND NOT hidden AND substr(note, 1, 6) != 'group_' AND text GLOB '*@[0-9][0-9][0-9][0-9][0-9]*'
+        ORDER BY time DESC, Message.rowid DESC LIMIT :limit""")
+    abstract suspend fun withTags(chat: String?, limit: Int): List<Message>
+
     @Query("""SELECT Message.* FROM Message JOIN Chat ON Chat.id = Message.chatId
         WHERE starred AND NOT revoked AND NOT hidden AND NOT Chat.locked ORDER BY time DESC, Message.rowid DESC LIMIT :limit""")
     abstract suspend fun starred(limit: Int): List<Message>
@@ -140,10 +158,6 @@ abstract class ChatStore : ExtraStore() {
     @Query("UPDATE Chat SET unread = 0 WHERE id = :id AND unread > 0")
     abstract suspend fun markRead(id: String)
 
-    @Query("UPDATE Chat SET pinned = NOT pinned WHERE id = :id")
-    abstract suspend fun togglePin(id: String)
-
-    // Community pins stay local on this device: WhatsApp does not sync community parent pins.
     @Transaction
     open suspend fun toggleCommunityPin(id: String, fallbackTitle: String = "") {
         val existing = find(id)
@@ -204,16 +218,24 @@ abstract class ChatStore : ExtraStore() {
 
     // Late acknowledgements cannot downgrade a receipt, confirm a queued item or revive a revoke.
     @Query("""
-        UPDATE Message SET delivery = :level
+        UPDATE Message SET delivery = :level, refusal = :refusal
         WHERE (chatId = :chat OR chatId = :alias) AND id = :id AND NOT revoked AND (
             (delivery = 'Unconfirmed' AND :level IN ('Sent', 'Delivered', 'Read', 'Failed')) OR
             (delivery = 'Sent' AND :level IN ('Delivered', 'Read')) OR
             (delivery = 'Delivered' AND :level = 'Read'))
     """)
-    protected abstract suspend fun progress(chat: String, alias: String?, id: String, level: Delivery)
+    protected abstract suspend fun progress(chat: String, alias: String?, id: String, level: Delivery, refusal: Int = 0)
 
-    @Query("UPDATE Message SET delivery = 'Pending', expiresAt = NULL WHERE chatId = :chatId AND id = :id AND delivery = 'Failed' AND NOT revoked")
+    @Query("UPDATE Message SET delivery = 'Pending', expiresAt = NULL, refusal = 0 WHERE chatId = :chatId AND id = :id AND delivery = 'Failed' AND NOT revoked")
     abstract suspend fun retry(chatId: String, id: String)
+
+    @Query("UPDATE Message SET delivery = 'Failed', refusal = :refusal WHERE chatId = :chatId AND id = :id AND delivery = 'Pending'")
+    abstract suspend fun holdBack(chatId: String, id: String, refusal: Int)
+
+    /** Whether anything ever went back or forth in this chat, as far as this phone knows. Disappearing messages leave only their timer. */
+    @Query("""SELECT EXISTS(SELECT 1 FROM Message WHERE chatId = :chat AND delivery NOT IN ('Pending','Unconfirmed','Failed'))
+        OR EXISTS(SELECT 1 FROM Chat WHERE id = :chat AND (clearedThrough > 0 OR timer > 0 OR timerAt > 0))""")
+    abstract suspend fun hasTalked(chat: String): Boolean
 
     @Query("UPDATE Chat SET metadataOnly = 0, updated = MAX(updated, :time), unread = unread + :unread WHERE id = :id")
     protected abstract suspend fun bump(id: String, time: Long, unread: Int)
@@ -250,7 +272,7 @@ abstract class ChatStore : ExtraStore() {
     @Query("""
         UPDATE Message SET text = '', media = NULL, quote = NULL, quoteId = NULL, expiresAt = NULL,
             revoked = 1, readState = 0, starred = 0, pinnedUntil = 0, reactions = '',
-            note = '', editedAt = 0, forwarded = 0, votes = '', link = '', hidden = hidden OR :hide
+            note = '', editedAt = 0, forwarded = 0, votes = '', link = '', refusal = 0, hidden = hidden OR :hide
         WHERE chatId = :chatId AND id = :id
     """)
     protected abstract suspend fun clear(chatId: String, id: String, hide: Boolean = false): Int
@@ -273,6 +295,16 @@ abstract class ChatStore : ExtraStore() {
 
     @Query("SELECT * FROM Contact WHERE id IN (:ids) OR alias IN (:ids)")
     abstract suspend fun contactsFor(ids: List<String>): List<Contact>
+
+    /** Connects numbers with hidden addresses that nobody has yet. A message may have named a newer number for one. */
+    @Transaction
+    open suspend fun connectNames(pairs: List<Pair<String, String>>, now: Long): Int {
+        val connected = contactsFor(pairs.flatMap { it.toList() }).filter { it.alias.isNotEmpty() }
+            .flatMapTo(HashSet()) { listOf(it.id, it.alias) }
+        val free = pairs.filter { (number, address) -> number !in connected && address !in connected }
+        receive(free.mapNotNull { (number, address) -> knownAs(number, address, "", "") }, now)
+        return free.size
+    }
 
     @Query("""UPDATE Chat SET unread = (SELECT COUNT(*) FROM Message WHERE chatId = :chat AND readState = 1)
         WHERE id = :chat AND unread > 0""")
@@ -316,6 +348,9 @@ abstract class ChatStore : ExtraStore() {
 
     @Query("UPDATE Chat SET pinned = :value WHERE id = :key")
     abstract suspend fun pin(key: String, value: Boolean)
+
+    @Query("UPDATE Chat SET communityPinned = :value WHERE id = :key")
+    abstract suspend fun pinInCommunity(key: String, value: Boolean)
 
     @Query("UPDATE Chat SET archived = :value, archiveAt = MAX(archiveAt, :at) WHERE id = :key")
     abstract suspend fun setArchivedLocal(key: String, value: Boolean, at: Long)
@@ -395,10 +430,6 @@ abstract class ChatStore : ExtraStore() {
     }
 
     // SDK callbacks may finish out of order. Each setting has its own update time.
-    // Community pins stay local on this device so remote chat-pin updates never wipe them.
-    @Query("UPDATE Chat SET pinned = :value, pinAt = :at WHERE id = :key AND pinAt <= :at AND NOT isCommunityParent")
-    protected abstract suspend fun remotePin(key: String, value: Boolean, at: Long)
-
     @Query("UPDATE Chat SET archived = :value, archiveAt = :at WHERE id = :key AND archiveAt <= :at")
     protected abstract suspend fun archive(key: String, value: Boolean, at: Long)
 
@@ -508,7 +539,6 @@ abstract class ChatStore : ExtraStore() {
                 insertChat(Chat(key, key, key.endsWith("@g.us"), metadataOnly = true))
                 when (event.kind) {
                     9, 15 -> rename(key, event.value, event.kind == 15)
-                    10 -> remotePin(key, event.value.toBooleanStrict(), event.at)
                     11 -> {
                         if (event.at < (find(key)?.readThrough ?: 0L)) continue
                         if (event.value == "true") readElsewhere(key, event.at)
@@ -542,7 +572,7 @@ abstract class ChatStore : ExtraStore() {
                 if (upTo >= (find(key)?.readThrough ?: 0L)) remoteRead(key, upTo, read = true)
             }
             is ChatEvent.MemberReceipt -> memberReceipt(event)
-            is ChatEvent.Progress -> progress(event.chatId, event.alias, event.id, event.level)
+            is ChatEvent.Progress -> progress(event.chatId, event.alias, event.id, event.level, event.refusal)
             is ChatEvent.Received -> {
                 val key = thread(event.message.chatId, event.alias)
                 var message = if (key == event.message.chatId) event.message else event.message.copy(chatId = key)

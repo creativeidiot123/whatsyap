@@ -84,9 +84,9 @@ class UnifiedInboxTest {
         assertEquals(11, rows.size)
         assertEquals(11, rows.map { it.key }.distinct().size)
         assertEquals(listOf("compose", "saved", "ada"), rows.take(3).map { it.chat.id })
-        assertEquals(2, filterRows(rows, Filter.Groups, "COMPOSE").size)
-        assertEquals(work, filterRows(rows, Filter.Unread, "compose").single().account)
-        assertEquals(personal, filterRows(inbox(accounts, personal.id), Filter.All, "ada").single().account)
+        assertEquals(2, filterRows(rows, ChatFilter.Groups, "COMPOSE").size)
+        assertEquals(work, filterRows(rows, ChatFilter.Unread, "compose").single().account)
+        assertEquals(personal, filterRows(inbox(accounts, personal.id), ChatFilter.All, "ada").single().account)
         assertTrue(inbox(accounts, "missing").isEmpty())
     }
 
@@ -135,7 +135,7 @@ class UnifiedInboxTest {
         val summary = db.summaries().first().single { it.chat.id == group }
         assertEquals("Ada" to "New", summary.lastAuthor to summary.lastText)
         db.markRead(group)
-        db.togglePin(group)
+        db.pin(group, true)
         assertEquals(0, db.find(group)?.unread)
         assertTrue(db.find(group)!!.pinned)
         assertEquals(3, store(work).find(group)?.unread)

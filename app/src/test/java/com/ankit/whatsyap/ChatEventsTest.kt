@@ -227,6 +227,9 @@ class ChatEventsTest {
     fun version7DatabaseUpgradesWithContactsTable() = verifyUpgrade(7)
 
     @Test
+    fun version12KeepsPinsInBothListsAndMessagesWithoutARefusal() = verifyUpgrade(12)
+
+    @Test
     fun version11DropsOnlyPlannedMessages() = verifyUpgrade(11)
 
     @Test
@@ -281,6 +284,8 @@ class ChatEventsTest {
                 "VALUES ('c', 'Chat', 0, 0, 1, 5, 'draft', NULL)")
             db.execSQL("INSERT INTO Message (chatId, id, time, text, author, delivery, quote) " +
                 "VALUES ('c', 'm', 5, 'hi', 'Ada', 'Incoming', NULL)")
+            if (version == 12) db.execSQL("INSERT INTO Message (chatId, id, time, text, author, delivery, forwarded, link) " +
+                "VALUES ('c', 'f', 6, 'not sent', 'You', 'Failed', 2, 'card')")
             if (version == 4) {
                 db.execSQL("UPDATE Message SET rowid = 42, readState = 2 WHERE id = 'm'")
             }
@@ -294,6 +299,9 @@ class ChatEventsTest {
                         "VALUES ('15550001111@s.whatsapp.net', 'Migrated Alice', 0, 0, 0, 0, '', NULL, 1)"
                 )
             }
+            if (version == 12) for ((id, pinned, parent) in listOf(Triple("in", 1, "hub"), Triple("loose", 1, ""), Triple("plain", 0, "hub")))
+                db.execSQL("INSERT INTO Chat (id, title, groupChat, pinned, unread, updated, draft, parentGroupId, pinAt) " +
+                    "VALUES ('$id', '$id', 1, $pinned, 0, 5, '', '$parent', 7)")
             db.version = version
         }
 
@@ -305,12 +313,23 @@ class ChatEventsTest {
             assertEquals(42L, receipt.cursor)
             assertEquals("m", receipt.id)
         }
+        if (version == 12) {
+            val failed = store.message("c", "f")!!
+            assertEquals(listOf("not sent", Delivery.Failed, 2, "card", 0), listOf(failed.text, failed.delivery, failed.forwarded, failed.link, failed.refusal))
+            store.retry("c", "f")
+            store.holdBack("c", "f", HELD_BACK)
+            assertEquals(HELD_BACK, store.message("c", "f")!!.refusal)
+            databases.getValue(work).openHelper.writableDatabase.execSQL("DELETE FROM Message WHERE id = 'f'")
+        }
         if (version == 7) {
             val contact = store.contacts().first().single()
             assertEquals("15550001111@s.whatsapp.net", contact.id)
             assertEquals("Migrated Alice", contact.savedName)
             assertTrue(contact.saved)
         }
+        if (version == 12) assertEquals(listOf(true to true, true to false, false to false),
+            listOf("in", "loose", "plain").map { id -> store.find(id)!!.let { it.pinned to it.communityPinned } })
+        assertFalse(store.find("c")!!.run { pinned || communityPinned })
         if (version >= 10) store.status("s")!!.let {
             assertEquals(listOf("old update", 0, Delivery.Incoming, "", null), listOf(it.text, it.font, it.delivery, it.viewers, it.media))
         }
@@ -321,6 +340,7 @@ class ChatEventsTest {
         assertEquals("" to "", upgraded.votes to upgraded.link)
         assertFalse(upgraded.revoked || upgraded.hidden)
         assertEquals("" to 0, upgraded.note to upgraded.forwarded)
+        assertEquals(0, upgraded.refusal)
         assertEquals(0 to false, store.find("c")!!.let { it.timer to it.locked })
         assertNull(upgraded.expiresAt)
         assertEquals("draft", store.find("c")!!.draft)

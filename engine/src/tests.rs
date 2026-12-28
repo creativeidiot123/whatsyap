@@ -491,3 +491,47 @@ fn a_delete_counts_only_once_the_server_accepts_it() {
     assert_eq!(answer("OTHER", "message", None), None);
     assert_eq!(answer("GONE", "receipt", None), None);
 }
+
+#[test]
+fn an_update_that_cannot_be_opened_is_reported_without_its_author() {
+    use whatsapp_rust::types::events::{
+        DecryptFailMode, Event, EventHandler, UnavailableType, UndecryptableMessage,
+    };
+    use whatsapp_rust::types::message::MessageInfo;
+    #[derive(Default)]
+    struct Log(std::sync::Mutex<Vec<(i32, i64, String)>>);
+    impl Sink for Log {
+        fn state(&self, code: i32, value: i64, data: &str) {
+            self.0.lock().unwrap().push((code, value, data.into()));
+        }
+        fn commit(&self, _: &[u8]) -> bool {
+            true
+        }
+    }
+    let dir = root("lost-update");
+    let log = Arc::new(Log::default());
+    let handler = Events(Policy::load(dir.join("blocked"), log.clone()).unwrap());
+    let lose = |chat: &str, from_me, unavailable, mode| {
+        let mut info = MessageInfo::default();
+        info.source.chat = chat.parse().unwrap();
+        info.source.sender = "7@lid".parse().unwrap();
+        info.source.is_from_me = from_me;
+        let lost = UndecryptableMessage::builder()
+            .info(Arc::new(info))
+            .is_unavailable(unavailable)
+            .unavailable_type(UnavailableType::Unknown)
+            .decrypt_fail_mode(mode)
+            .build();
+        handler.handle_event(Arc::new(Event::UndecryptableMessage(lost)));
+    };
+    lose("status@broadcast", false, false, DecryptFailMode::Show);
+    lose("status@broadcast", false, true, DecryptFailMode::Show);
+    lose("status@broadcast", false, false, DecryptFailMode::Hide);
+    lose("status@broadcast", true, false, DecryptFailMode::Show);
+    lose("7@lid", false, false, DecryptFailMode::Show);
+    assert_eq!(
+        *log.0.lock().unwrap(),
+        [(27, 0, String::new()), (27, 1, String::new())]
+    );
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -30,6 +30,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlin.math.ceil
@@ -42,6 +43,7 @@ internal fun Bubble(
     message: Message, group: Boolean, first: Boolean, last: Boolean,
     contacts: ContactBook = ContactBook.Empty,
     highlighted: Boolean = false,
+    newChatsUntil: Long = 0,
     onRetry: (() -> Unit)?, onReply: (() -> Unit)?, onQuote: (String) -> Unit,
     onSelect: (() -> Unit)? = null,
     onReactions: (() -> Unit)? = null,
@@ -56,6 +58,7 @@ internal fun Bubble(
     val sender = group && !message.mine
     val senderKey = remember(message.author, contacts) { contacts.canonicalKey(message.author) }
     val senderLabel = remember(message.author, contacts) { contacts.displaySender(message.author) }
+    val senderPhone = remember(message.author, contacts, sender) { if (sender) contacts.unsavedPhone(message.author) else null }
     val tint = remember(group, senderKey, message.mine, scheme) {
         when {
             sender -> groupSenderBubbleTint(senderKey, scheme.primary, theme.isDark)
@@ -112,9 +115,10 @@ internal fun Bubble(
                     Modifier.bubbleWidth(),
                     horizontalAlignment = if (message.mine) Alignment.End else Alignment.Start,
                 ) {
-                    if (sender && first) SenderName(senderLabel, tint!!.label, admin, profile, onSelect)
                     val shape = expressiveBubbleCorners(message.mine, first, last).toShape()
-                    Box {
+                    NamedBubble(level = senderPhone != null, stretch = !picture, name = {
+                        if (sender && first) SenderName(senderLabel, senderPhone, tint!!.label, admin, profile, onSelect)
+                    }) {
                         BubbleColumn((if (sticker) Modifier else Modifier.clip(shape).background(fill))
                             .then(if (checked == true) Modifier.border(2.dp, scheme.primary, shape) else Modifier)
                             .then(if (sticker) Modifier.padding(4.dp)
@@ -147,11 +151,11 @@ internal fun Bubble(
                             MessageCard(message, contacts, colors, enabled = checked == null, card)
                             if (sticker) Box(Modifier.padding(top = 4.dp), Alignment.BottomEnd) {
                                 Column(plate.padding(horizontal = 8.dp, vertical = 2.dp), horizontalAlignment = Alignment.End) {
-                                    SendProblem(message, colors, onRetry)
+                                    SendProblem(message, colors, newChatsUntil, onRetry)
                                     MessageMeta(message, colors)
                                 }
                             } else MessageText(message, contacts, colors, links = checked == null,
-                                if (picture) inset.padding(top = 4.dp) else Modifier) { SendProblem(message, colors, onRetry) }
+                                if (picture) inset.padding(top = 4.dp) else Modifier) { SendProblem(message, colors, newChatsUntil, onRetry) }
                         }
                     }
                     if (!message.revoked && message.reactions.isNotEmpty()) {
@@ -182,8 +186,11 @@ internal fun Bubble(
 }
 
 @Composable
-private fun SendProblem(message: Message, colors: WaColors, onRetry: (() -> Unit)?) {
+private fun SendProblem(message: Message, colors: WaColors, newChatsUntil: Long, onRetry: (() -> Unit)?) {
     if (message.delivery == Delivery.Failed) {
+        refusalWords(message.refusal, newChatsUntil)?.let {
+            Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
+        }
         if (onRetry == null) Text(stringResource(R.string.message_status_failed), color = colors.textPrimary)
         else TextButton(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text(stringResource(R.string.link_retry), color = colors.textPrimary) }
     } else if (message.delivery == Delivery.Unconfirmed) {
@@ -192,15 +199,40 @@ private fun SendProblem(message: Message, colors: WaColors, onRetry: (() -> Unit
     }
 }
 
+/**
+ * A bubble with the sender's name above it. When [level], the name line is at least as wide as the bubble, so a number
+ * stands over its corner. A short bubble grows for that if it may [stretch] and the line fits. A picture keeps its size.
+ */
 @Composable
-private fun SenderName(name: String, color: Color, admin: Boolean, open: (() -> Unit)?, longPress: (() -> Unit)?) {
-    Row((if (open == null) Modifier else Modifier.clip(CircleShape).combinedClickable(role = Role.Button,
-        onClickLabel = stringResource(R.string.wa_profile), onLongClick = longPress, onClick = open))
-        .padding(start = 12.dp, bottom = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Text(name, Modifier.weight(1f, fill = false), color, style = MaterialTheme.typography.labelLarge,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (admin) Text(stringResource(R.string.peer_admin), Modifier.background(color, CircleShape).padding(horizontal = 8.dp),
-            color.contrastingContentColor(), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+private fun NamedBubble(level: Boolean, stretch: Boolean, name: @Composable () -> Unit, bubble: @Composable () -> Unit) =
+    Layout(listOf(name, bubble)) { (names, bubbles), bounds ->
+        val loose = bounds.copy(minWidth = 0, minHeight = 0)
+        val wanted = if (level && stretch) names.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0 else 0
+        val below = bubbles.map { it.measure(loose.copy(minWidth = if (wanted <= bounds.maxWidth) wanted else 0)) }
+        val end = below.maxOfOrNull { it.width } ?: 0
+        val above = names.map { it.measure(if (level) loose.copy(minWidth = end) else loose) }
+        val parts = above + below
+        layout(parts.maxOfOrNull { it.width } ?: 0, parts.sumOf { it.height }) {
+            var y = 0
+            for (part in parts) { part.placeRelative(0, y); y += part.height }
+        }
+    }
+
+@Composable
+private fun SenderName(name: String, phone: String?, color: Color, admin: Boolean, open: (() -> Unit)?, longPress: (() -> Unit)?) {
+    // The number goes to a line of its own when both don't fit, so neither is cut off.
+    FlowRow((if (open == null) Modifier else Modifier.clip(if (phone == null) CircleShape else MaterialTheme.shapes.small)
+        .combinedClickable(role = Role.Button, onClickLabel = stringResource(R.string.wa_profile), onLongClick = longPress, onClick = open))
+        .padding(start = 12.dp, end = if (phone == null) 0.dp else 12.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(end = if (phone == null) 0.dp else 12.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Text(name, Modifier.weight(1f, fill = false), color, style = MaterialTheme.typography.labelLarge,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (admin) Text(stringResource(R.string.peer_admin), Modifier.background(color, CircleShape).padding(horizontal = 8.dp),
+                color.contrastingContentColor(), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+        if (phone != null) Text(phone, color = color, maxLines = 1,
+            style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Ltr))
     }
 }
 
