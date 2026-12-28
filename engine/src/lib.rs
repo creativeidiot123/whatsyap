@@ -7,6 +7,7 @@ mod media;
 mod peer_profiles;
 mod policy;
 mod profile;
+mod revoke;
 mod settings;
 mod status;
 

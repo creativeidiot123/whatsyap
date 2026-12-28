@@ -159,12 +159,18 @@ internal fun presetFor(mode: WhatsYapThemeMode): WaColors = when (mode) {
 
 private val fallbackSchemes = mutableMapOf<WhatsYapThemeMode, ColorScheme>()
 
-/** The wallpaper colors on supported phones, or a scheme generated from the preset. */
+/**
+ * The wallpaper colors on supported phones, or a scheme generated from the preset. Android has no
+ * black version of its palette, so AMOLED blackens the background roles and keeps every other one.
+ */
 internal fun whatsyapColorScheme(
     mode: WhatsYapThemeMode,
     dynamicScheme: ColorScheme? = null
 ): ColorScheme {
-    if (dynamicScheme != null) return dynamicScheme
+    if (dynamicScheme != null) {
+        return if (mode == WhatsYapThemeMode.AMOLED) dynamicScheme.copy(background = Color.Black, surface = Color.Black)
+        else dynamicScheme
+    }
     return synchronized(fallbackSchemes) {
         fallbackSchemes.getOrPut(mode) {
             val preset = presetFor(mode)
@@ -230,9 +236,7 @@ fun WhatsYapTheme(
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val isDark = presetFor(themeMode).isDark
-    val dynamicScheme = remember(themeMode, context, configuration) {
-        if (themeMode == WhatsYapThemeMode.NOIR_GOLD) resolvePlatformDynamicColorScheme(context, isDark) else null
-    }
+    val dynamicScheme = remember(isDark, context, configuration) { resolvePlatformDynamicColorScheme(context, isDark) }
     val m3Scheme = remember(themeMode, dynamicScheme) {
         whatsyapColorScheme(themeMode, dynamicScheme = dynamicScheme)
     }

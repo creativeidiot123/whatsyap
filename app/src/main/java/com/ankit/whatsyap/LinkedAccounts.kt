@@ -16,9 +16,14 @@ internal class LinkStatus(
     val saved: Boolean = false,
 )
 
+/** The accounts that are linked, in slot order. The first one needs no color to tell it apart. */
+internal fun linkedInbox(slots: List<AccountState?>): List<AccountState> = slots.filterNotNull().mapIndexed { index, state ->
+    if (index == 0) state.copy(account = state.account.copy(first = true)) else state
+}
+
 internal class LinkedAccounts(app: Application, private val scope: CoroutineScope, val host: WebHost) {
     private val slots = List(4) { LinkSlot(app, it, scope, host) }
-    val accounts = combine(slots.map { it.inbox }) { states -> states.filterNotNull() }
+    val accounts = combine(slots.map { it.inbox }) { states -> linkedInbox(states.asList()) }
     suspend fun restored(): Boolean {
         val phases = combine(slots.map { it.status }) { values -> values.map { it.phase } }
             .first { LinkPhase.Opening !in it }

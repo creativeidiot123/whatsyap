@@ -14,7 +14,7 @@ val whatsyapVersionCode: Int = (
 val whatsyapVersionName: String = (
     System.getenv("WHATSYAP_VERSION_NAME")
         ?: (project.findProperty("WHATSYAP_VERSION_NAME") as? String)
-    )?.trim()?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "1.0.0"
+    )?.trim()?.removePrefix("v")?.takeIf { it.isNotBlank() } ?: "1.1.0"
 
 val signingPropsFile = rootProject.file("signing.properties")
 val signingProps = Properties().apply {

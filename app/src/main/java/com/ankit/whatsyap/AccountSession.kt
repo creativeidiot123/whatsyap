@@ -18,7 +18,7 @@ enum class ChatAction {
     Recording, Played, Read, Typing, Paused, Pin, Unpin, Subscribe,
     Archive, Unarchive, Mute, Unmute, MarkChatRead, MarkChatUnread,
     ClearChat, DeleteChat, MuteStatus, UnmuteStatus,
-    DeleteMineForMe, DeleteIncomingForMe, RevokeMessage,
+    DeleteMineForMe, DeleteIncomingForMe, RevokeMessage, RevokeMemberMessage,
     StarMine, StarIncoming, UnstarMine, UnstarIncoming,
     PinMessage, UnpinMessage, ReactMessage,
     // 28 is taken by leaving a group, which has its own guarded path.
@@ -80,14 +80,15 @@ open class AccountWriter(
         return ThreadKey(account.id, writes.withLock { store.openDirect(Chat(jid, fallback), other) })
     }
 
-    suspend fun send(key: ThreadKey, text: String, reply: String?, forwarded: Int = 0, link: String = "") {
+    /** [keepDraft] is for text that did not come from the chat's own text box. */
+    suspend fun send(key: ThreadKey, text: String, reply: String?, forwarded: Int = 0, link: String = "", keepDraft: Boolean = false) {
         require(key.accountId == account.id)
         require(text.isNotBlank())
         val body = text.trim()
         if (account.live) require(body.encodeToByteArray().size <= 65536)
         writeOutgoing(key.chatId) {
             enqueueMessage(Message(key.chatId, UUID.randomUUID().toString(), clock.now(),
-                body, "You", Delivery.Pending, forwarded = forwarded, link = link), reply, account.live)
+                body, "You", Delivery.Pending, forwarded = forwarded, link = link), reply, account.live, keepDraft)
         }
     }
 

@@ -3,20 +3,33 @@ package com.ankit.whatsyap
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+
+/** Where a message is shown. A picture inside a group has no row of its own: the group is at the row of its newest one. */
+internal fun shownRow(id: String, history: List<Message>, folded: Set<String>): Int {
+    var index = history.indexOfFirst { it.id == id }
+    while (index > 0 && history[index].id in folded) index--
+    return index
+}
 
 /** Scrolls to a message and marks it for a moment. One that isn't loaded yet is asked for with [load]. */
 @Composable
 internal fun ShowHighlighted(
-    id: String?, history: List<Message>, ready: Boolean, list: LazyListState,
+    id: String?, history: List<Message>, folded: Set<String>, ready: Boolean, list: LazyListState,
     keep: () -> Boolean, done: () -> Unit, load: suspend (String) -> Unit,
 ) {
-    LaunchedEffect(id, history.size, ready) {
+    val place = if (id == null) -1 else shownRow(id, history, folded)
+    val index by rememberUpdatedState(place)
+    // Messages that load or arrive on the way don't start it over.
+    LaunchedEffect(id, if (place < 0) history.size else -1, ready) {
         if (id == null || !ready) return@LaunchedEffect
-        val index = history.indexOfFirst { it.id == id }
         if (index < 0) return@LaunchedEffect load(id)
-        list.animateScrollToItem(index)
+        try { list.glideTo { index } }
+        catch (_: CancellationException) { currentCoroutineContext().ensureActive() } // A finger on the list ends the way there, not the mark.
         if (!keep()) {
             delay(1200)
             done()

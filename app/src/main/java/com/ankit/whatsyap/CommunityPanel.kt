@@ -222,7 +222,7 @@ internal fun CommunityGroupsPanel(
                     )
                 }
             }
-            items(visibleGroups, key = { it.account.id + "/" + it.chat.id }) { row ->
+            items(visibleGroups, key = { it.account.id + "/" + it.chat.id }, contentType = { "group" }) { row ->
                 val isSelected = row.key in selectedGroupKeys
                 CommunityGroupRow(
                     row = row,

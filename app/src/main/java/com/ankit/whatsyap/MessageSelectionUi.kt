@@ -101,13 +101,24 @@ internal fun canEditSelectedMessage(message: Message, live: Boolean, now: Long =
         withinEditWindow && message.delivery in listOf(Delivery.Sent, Delivery.Delivered, Delivery.Read)
 }
 
-internal fun canRevokeSelectedMessages(messages: List<Message>, live: Boolean, now: Long = SystemClock.now()): Boolean {
-    if (messages.isEmpty()) return false
-    return messages.all { m ->
-        val withinWindow = !live || (now - m.time) <= 60L * 60 * 60_000L
-        m.mine && !m.revoked && withinWindow &&
-            m.delivery in listOf(Delivery.Sent, Delivery.Delivered, Delivery.Read)
+/** Someone's own message can go for 60 hours. WhatsApp gives a group admin two days for anyone else's. */
+private fun Message.revocable(live: Boolean, now: Long) = !live || now - time <= (if (mine) 60L else 48L) * 60 * 60_000L
+
+/** [admin] is whether this account is an admin of the group, or null while that isn't known. */
+internal fun canRevokeSelectedMessages(messages: List<Message>, live: Boolean, admin: Boolean? = false, now: Long = SystemClock.now()): Boolean =
+    messages.isNotEmpty() && messages.all { m ->
+        !m.revoked && !m.system && m.revocable(live, now) &&
+            if (m.mine) m.delivery in listOf(Delivery.Sent, Delivery.Delivered, Delivery.Read)
+            else admin == true && m.delivery == Delivery.Incoming && m.author.isNotBlank()
     }
+
+/** Why a selection can only be deleted here, if there is something to say about it. */
+@androidx.annotation.StringRes
+internal fun revokeRefusal(messages: List<Message>, live: Boolean, admin: Boolean?, now: Long = SystemClock.now()): Int? = when {
+    admin == false && messages.any { !it.mine } -> R.string.message_delete_only_own
+    messages.any { !it.revocable(live, now) } -> R.string.message_delete_too_late
+    admin == null && messages.any { !it.mine } -> R.string.message_delete_admin_unknown
+    else -> null
 }
 
 internal fun canReactOrPinMessage(message: Message, live: Boolean): Boolean =

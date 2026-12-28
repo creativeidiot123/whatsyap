@@ -168,5 +168,6 @@ internal class VoiceRecorder(
         }
     }
 
-    companion object { const val SHOWN_LEVELS = 64 }
+    /** Enough to fill the bar on a tablet. */
+    companion object { const val SHOWN_LEVELS = 256 }
 }

@@ -37,6 +37,7 @@ private val palette = listOf(
 internal fun accountColor(account: Account): Color? {
     if (account.color == 0) return null
     if (account.color != null) return Color(account.color)
+    if (account.first) return null
     val index = when (account.id) {
         "personal" -> 0
         "work" -> 1

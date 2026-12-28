@@ -53,6 +53,8 @@ fun Conversation(
     val albums = remember(history) { albumsOf(history) }
     val folded = remember(albums) { albums.values.flatMap { it.dropLast(1) }.mapTo(HashSet()) { it.id } }
     var viewing by rememberSaveable(key) { mutableStateOf<String?>(null) }
+    var pile by rememberSaveable(key) { mutableStateOf(emptyList<String>()) }
+    val pilePictures = remember(key) { PilePictures(20) }
     var selection by rememberSaveable(key) { mutableStateOf(emptyList<String>()) }
     val selectedIds = remember(selection) { selection.toSet() }
     val selected = remember(selectedIds, history) {
@@ -66,9 +68,8 @@ fun Conversation(
         if (chat.isMutedNow()) model.muteAll(listOf(key), 0L) else dialogs.mute = true
     }
     androidx.activity.compose.BackHandler(active && selecting) { selection = emptyList() }
-    if (active && loaded != null) viewing?.let { id ->
-        MediaGallery(key.accountId, chat, state.contacts, history, id, { model.linked.find(key.accountId) },
-            { viewing = it }, { model.saves.prepare(key, listOf(it)) })
+    if (active && loaded != null) ChatPictures(model, key, chat, state.contacts, history, albums, pile, viewing, { pile = emptyList() }, { viewing = it }) {
+        selection = it
     }
     val colors = MaterialTheme.colorScheme
     val list = rememberLazyListState()
@@ -143,7 +144,7 @@ fun Conversation(
     TakeShared(model.extras, key, text, media)
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val visible = active && lifecycle == Lifecycle.State.RESUMED
-    val reading = visible && viewing == null && !dialogs.info
+    val reading = visible && viewing == null && pile.isEmpty() && !dialogs.info
     val latest = rememberLatestMessage(list, history, folded, visit, target) { query.text.isNotEmpty() }
     TrackReading(model, key, reading, latest, chat.unread, history.firstOrNull()?.id)
     // A back swipe that is let go only pauses the page. Asking for the presence again would cost a request each time.
@@ -175,7 +176,7 @@ fun Conversation(
                 if (searching) highlighted = id
             }, open = searching && !selecting, close = ::closeSearch)
         }
-        ShowHighlighted(highlighted, history, loaded != null, list, keep = { searching }, done = { highlighted = null }) { id ->
+        ShowHighlighted(highlighted, history, folded, loaded != null, list, keep = { searching }, done = { highlighted = null }) { id ->
             // Load exactly as far back as the message is, however old it may be.
             val depth = model.depth(key, id)
             if (depth == null) highlighted = null
@@ -203,7 +204,7 @@ fun Conversation(
                     val mediaEligible = active && state.account.live && message.media != null && !message.revoked
                     val shown = remember(album, message) { album?.asOne() ?: message }
                     val selectable = active && !message.revoked && !message.system
-                    val marked = selectable && message.id in selectedIds
+                    val marked = selectable && ids.any { it in selectedIds }
                     Column(Modifier.fillMaxWidth().animateItem(fadeInSpec = if (album == null) MaterialTheme.motionScheme.defaultEffectsSpec() else null,
                         placementSpec = null, fadeOutSpec = null)) {
                         if (showDate) DateHeaderPill(day)
@@ -236,7 +237,11 @@ fun Conversation(
                                     MediaTile(state.account.id, item, menu, { viewing = item.id },
                                         { model.saves.prepare(key, listOf(item)) }, cell) { model.linked.find(key.accountId) }
                                 }
-                                if (mediaEligible) { if (album != null) AlbumTile(album, tile) else tile(message, null) }
+                                if (mediaEligible) when {
+                                    album == null -> tile(message, null)
+                                    album.size < PILE -> AlbumTile(album, tile)
+                                    else -> AlbumPile(state.account.id, album, pilePictures, menu) { pile = ids }
+                                }
                             })
                     }
                 }
@@ -283,7 +288,8 @@ fun Conversation(
         }
         if (active) dialogs.member?.let { MemberDialog(model, state, chat, it, dialogs, open) }
         ChatDialogHost(model, key, chat, dialogs, back)
-        MessageDialogHost(model, key, state, chat, readOnly, dialogs,
+        val ownAdmin = if (chat.groupChat) details?.members?.firstOrNull { it.mine }?.admin else false
+        MessageDialogHost(model, key, state, chat, readOnly, ownAdmin, dialogs,
             messagesOf = { id -> albums[id] ?: history.filter { it.id == id } },
             clearSelection = { selection = emptyList() })
         if (active && !readOnly) tool?.let { open ->

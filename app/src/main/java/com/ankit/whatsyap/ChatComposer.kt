@@ -177,6 +177,7 @@ internal fun ChatComposer(
                 androidx.compose.ui.unit.IntOffset(0, with(androidx.compose.ui.platform.LocalDensity.current) { -80.dp.roundToPx() })) {
                 LockHint(hint, drag)
             }
+            if (voice != null) VoiceRing(voice, held, Modifier.matchParentSize())
             Box(Modifier.graphicsLayer { scaleX = grown; scaleY = grown }.size(56.dp).clip(RoundedCornerShape(corner))
                 .background(colors.primary).then(action), contentAlignment = Alignment.Center) {
                 AnimatedContent(hasText || (recording && !held), transitionSpec = {

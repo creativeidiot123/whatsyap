@@ -144,7 +144,7 @@ internal fun ChannelPage(feed: Feed, channels: Channels) {
                 style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 12, overflow = TextOverflow.Ellipsis) }
             LazyColumn(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(colors.surface),
                 list, contentPadding = PaddingValues(16.dp), reverseLayout = true, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(feed.posts, key = { it.server }) { post -> PostCard(channel, post, channels, !busy) { reacting = post } }
+                items(feed.posts, key = { it.server }, contentType = { "post" }) { post -> PostCard(channel, post, channels, !busy) { reacting = post } }
                 item(key = "end") {
                     Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) {
                         when {
@@ -256,8 +256,8 @@ private fun PostMedia(channel: Channel, post: ChannelPost, channels: Channels) {
 /** Without pinch to zoom, which would keep the list from scrolling. */
 @Composable
 private fun ChannelPhoto(file: File, spec: MediaSpec, shape: androidx.compose.ui.graphics.Shape, unreadable: () -> Unit) {
-    val photo by produceState<android.graphics.Bitmap?>(null, file) {
-        try { value = withContext(Dispatchers.IO) { decodePhoto(file, 1600) } }
+    val photo by produceState(remember(file) { MediaPictures.peek(file) }, file) {
+        if (value == null) try { value = withContext(Dispatchers.IO) { decodePhoto(file, 1600).also { MediaPictures.keep(file, it) } } }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { unreadable() }
     }

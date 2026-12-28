@@ -17,6 +17,11 @@
     <string name="settings_about">WhatsYap hakkında</string>
     <string name="settings_version">Sürüm %1$s</string>
     <string name="settings_about_body">Material 3 ile geliştirilmiş resmi olmayan bağlı WhatsApp istemcisi. Resmi olmayan bir uygulama bağlamak hesap kısıtlaması riski taşır.</string>
+    <string name="settings_telegram">Telegram’da bize katılın</string>
+    <string name="release_title">Güncelleme var</string>
+    <string name="release_body">WhatsYap %1$s çıktı. Sizdeki sürüm %2$s. Yeni sürümü GitHub’dan indirebilirsiniz.</string>
+    <string name="release_get">Güncelle</string>
+    <string name="release_later">Daha sonra</string>
 
     <string name="account_filter_only">Yalnızca bu hesabı göster</string>
     <string name="account_show_all">Tüm hesapları göster</string>
@@ -70,6 +75,10 @@
     </plurals>
     <string name="message_delete_for_me">Benden sil</string>
     <string name="message_delete_for_everyone">Herkesten sil</string>
+    <string name="message_delete_only_own">Yalnızca kendi mesajlarını herkesten silebilirsin.</string>
+    <string name="message_delete_too_late">Bunu herkesten silmek için artık çok geç.</string>
+    <string name="message_delete_admin_unknown">Grup yöneticisi olup olmadığın şu anda kontrol edilemiyor.</string>
+    <string name="error_delete_everyone">WhatsApp herkesten silmeyi onaylamadı. Emin olmak için tekrar dene.</string>
     <string name="message_info_sender">Gönderen</string>
     <string name="message_info_time">Saat</string>
     <string name="message_info_status">Durum</string>

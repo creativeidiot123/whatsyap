@@ -17,6 +17,11 @@
     <string name="settings_about">حول WhatsYap</string>
     <string name="settings_version">الإصدار %1$s</string>
     <string name="settings_about_body">تطبيق مرتبط غير رسمي لـ WhatsApp مبني بـ Material 3. ربط تطبيق غير رسمي يحمل خطر تقييد الحساب.</string>
+    <string name="settings_telegram">انضم إلينا على Telegram</string>
+    <string name="release_title">يتوفر تحديث</string>
+    <string name="release_body">صدر WhatsYap %1$s. لديك الإصدار %2$s. يمكنك تنزيل الإصدار الجديد من GitHub.</string>
+    <string name="release_get">تحديث</string>
+    <string name="release_later">لاحقًا</string>
 
     <string name="account_filter_only">عرض هذا الحساب فقط</string>
     <string name="account_show_all">عرض كل الحسابات</string>
@@ -74,6 +79,10 @@
     </plurals>
     <string name="message_delete_for_me">الحذف لدي</string>
     <string name="message_delete_for_everyone">الحذف لدى الجميع</string>
+    <string name="message_delete_only_own">يمكنك حذف رسائلك فقط لدى الجميع.</string>
+    <string name="message_delete_too_late">فات أوان الحذف لدى الجميع.</string>
+    <string name="message_delete_admin_unknown">يتعذر الآن التحقق مما إذا كنت مشرفًا في المجموعة.</string>
+    <string name="error_delete_everyone">لم يؤكد واتساب الحذف لدى الجميع. حاول مجددًا للتأكد.</string>
     <string name="message_info_sender">المرسل</string>
     <string name="message_info_time">الوقت</string>
     <string name="message_info_status">الحالة</string>

@@ -98,6 +98,23 @@ class ForwardLimitTest {
         assertEquals(6, store.history(groups[1], 50).first().single { it.text == "text often" }.forwarded)
     }
 
+    @Test fun forwardingAndSharingKeepAnUnsentDraft() = runBlocking {
+        val (model, store) = model()
+        val chats = people.take(2)
+        for (chat in chats) store.saveDraft(chat, "half a thought", "first-$chat")
+        assertTrue(model.forward(listOf(chats[0]), message("passed on", 0)))
+        model.extras.shareTo(listOf(ThreadKey(account.id, chats[1])), SharedContent("a link", emptyList()))
+        val end = System.currentTimeMillis() + 10_000
+        while (store.reached("a link").isEmpty() && System.currentTimeMillis() < end) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        assertEquals(listOf(chats[1]), store.reached("a link"))
+        for (chat in chats) store.find(chat)!!.let { assertEquals(chat, "half a thought" to "first-$chat", it.draft to it.replyTo) }
+        // The chat's own text box still empties when its text is sent.
+        finish(CoroutineScope(Dispatchers.Default).async {
+            AccountWriter(account, store, { now }).send(ThreadKey(account.id, chats[0]), "half a thought", reply = null)
+        })
+        assertEquals("", store.find(chats[0])!!.draft)
+    }
+
     @Test fun sharedTextReachesFiveChatsAtMost() = runBlocking {
         val (model, store) = model()
         model.extras.shareTo((people + people[0]).map { ThreadKey(account.id, it) }, SharedContent("  from a browser ", emptyList()))

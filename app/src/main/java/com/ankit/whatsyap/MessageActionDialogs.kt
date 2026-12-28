@@ -61,6 +61,7 @@ internal fun EditMessageDialog(
 internal fun DeleteMessageDialog(
     count: Int = 1,
     canDeleteForEveryone: Boolean,
+    refusal: Int? = null,
     onDeleteForMe: () -> Unit,
     onDeleteForEveryone: () -> Unit,
     onDismiss: () -> Unit,
@@ -80,7 +81,7 @@ internal fun DeleteMessageDialog(
                     OutlinedButton(onClick = onDeleteForEveryone, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.message_delete_for_everyone), color = scheme.error)
                     }
-                }
+                } else if (refusal != null) Text(stringResource(refusal), Modifier.padding(bottom = 8.dp))
                 OutlinedButton(onClick = onDeleteForMe, shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.message_delete_for_me), color = scheme.error)
                 }
@@ -179,7 +180,7 @@ internal fun ChatPickerSheet(
         if (term.isEmpty()) available else available.filter { it.contacts.matchesQuery(it.chat, term) }
     }
     val colors = MaterialTheme.colorScheme
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = LocalWaColors.current.elevatedBar) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberListSheet(), containerColor = LocalWaColors.current.elevatedBar) {
         Column(Modifier.fillMaxWidth().imePadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),

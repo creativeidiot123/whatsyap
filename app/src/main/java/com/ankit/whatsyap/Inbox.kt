@@ -310,7 +310,7 @@ internal fun Inbox(
                         Text(stringResource(R.string.link_title))
                     }
                 }
-            } else item("filters") {
+            } else item("filters", "filters") {
                 val segments = buildList {
                     for (option in listOf(Filter.Groups, Filter.People, Filter.Unread, Filter.Archived, Filter.Locked)) {
                         if (option == Filter.Locked && !lockedList) continue
@@ -372,7 +372,7 @@ internal fun Inbox(
                 }),
                     Modifier.padding(24.dp), color = colors.onSurfaceVariant)
             }
-            items(visible, key = { it.account.id + "/" + it.chat.id }) { row ->
+            items(visible, key = { it.account.id + "/" + it.chat.id }, contentType = { "chat" }) { row ->
                 val isSelected = row.key in selectedKeys
                 fun toggleSelect() {
                     selectedKeys = if (isSelected) selectedKeys - row.key else selectedKeys + row.key
@@ -386,7 +386,7 @@ internal fun Inbox(
                 Text(stringResource(R.string.messages_channel), Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
                     style = MaterialTheme.typography.titleSmall, color = colors.primary)
             }
-            items(hits, key = { "hit/" + it.row.account.id + "/" + it.message.chatId + "/" + it.message.id }) { hit ->
+            items(hits, key = { "hit/" + it.row.account.id + "/" + it.message.chatId + "/" + it.message.id }, contentType = { "hit" }) { hit ->
                 MessageHitRow(hit) { openMessage(hit.row.key, hit.message.id) }
             }
         }

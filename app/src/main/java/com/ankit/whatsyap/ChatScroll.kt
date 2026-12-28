@@ -87,7 +87,7 @@ internal class LatestMessage(val list: LazyListState, private val scope: Corouti
         gliding = true
         scope.launch {
             try {
-                list.glideToNewest()
+                list.glideTo { 0 }
                 missed = false
             } catch (stopped: CancellationException) {
                 currentCoroutineContext().ensureActive()
@@ -193,38 +193,50 @@ private suspend inline fun eachFrame(step: (Float) -> Boolean) {
 
 /**
  * Compose's own animateScrollToItem aims once and starts over when rows have another height than expected, which shows
- * as jerks in a chat. This looks at the real distance on every frame and keeps its speed.
+ * as jerks in a chat. This looks at the real distance on every frame and keeps its speed. [row] is asked every time,
+ * because messages that load or arrive meanwhile give the target another place.
  */
-internal suspend fun LazyListState.glideToNewest() = scroll {
-    val rows = LazyLayoutScrollScope(this@glideToNewest, this)
+internal suspend fun LazyListState.glideTo(row: () -> Int) = scroll {
+    val rows = LazyLayoutScrollScope(this@glideTo, this)
     var speed = 0f
     var travelled = 0f
+    var skipped = false
     eachFrame { seconds ->
-        if (rows.itemCount == 0) return@eachFrame false
+        val index = row()
+        if (index !in 0 until rows.itemCount) return@eachFrame false
         if (seconds == Float.MAX_VALUE) {
-            rows.snapToItem(0, 0)
+            rows.snapToItem(index, 0)
             return@eachFrame false
         }
         val page = layoutInfo.viewportSize.height
-        val end = layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }
-        val real = -(end?.offset ?: rows.calculateDistanceTo(0)).toFloat()
-        if (end != null && real <= 1f) {
-            scrollBy(-real)
+        val end = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
+        val way = (end?.offset ?: rows.calculateDistanceTo(index)).toFloat()
+        if (end != null && abs(way) <= 1f) {
+            scrollBy(way)
             return@eachFrame false
         }
+        // Not known exactly until the row is there. The guess can even be zero, so the order of the rows decides.
+        val ahead = if (end != null) way > 0 else index > rows.firstVisibleItemIndex
         // The limit keeps a long way from going faster than the eye can follow.
-        val left = real.coerceAtMost(1.5f * page).coerceAtLeast(1f)
+        val left = abs(way).coerceAtMost(1.5f * page).coerceAtLeast(1f)
         val (next, faster) = glideStep(left, speed, seconds)
         val step = left - next
         speed = faster
         travelled += step
-        // From far up it sets off over the messages on screen, then skips the middle at full speed.
-        if (end == null && real > 2.5f * page && travelled > page / 2) {
+        // From far away it sets off over the messages on screen, then skips the middle at full speed. Only once: next to
+        // a very long message the target is still far away after that, and it would skip to the same place forever.
+        if (!skipped && end == null && abs(way) > 2.5f * page && travelled > page / 2) {
             val shown = layoutInfo.visibleItemsInfo
             val height = shown.sumOf { it.size }.coerceAtLeast(1) / shown.size.coerceAtLeast(1).toFloat()
-            rows.snapToItem((page / height).roundToInt().coerceIn(1, rows.itemCount - 1), 0)
+            val short = (page / height).roundToInt().coerceAtLeast(1)
+            rows.snapToItem((if (ahead) index - short else index + short).coerceIn(0, rows.itemCount - 1), 0)
+            skipped = true
             true
-        } else abs(scrollBy(-step)) >= .01f || step < 1f
+        } else {
+            scrollBy(if (ahead) step else -step)
+            // The oldest messages may not reach the bottom edge. The list ends before that, and so does the glide.
+            if (ahead) canScrollForward else canScrollBackward
+        }
     }
 }
 

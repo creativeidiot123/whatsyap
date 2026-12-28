@@ -165,19 +165,22 @@ class FeatureScreensTest {
             }
             open("poll_create", words(R.string.poll_question)) { PollSheet({}) {} }
             open("contacts", words(R.string.contacts_from_phone)) { ContactsSheet(state, {}) {} }
+            open("release", words(R.string.release_get)) { ReleaseDialog("1.0.1", "1.0.0") {} }
             open("emoji", "👍") { EmojiSheet(null, {}) {} }
             open("reactions", words(R.string.reactions_title)) { ReactionsSheet("""{"42@lid":"👍"}""", ContactBook.Empty, null) {} }
             val chats = AccountState(account, true, listOf("Ada" to false, "Chess" to true, "Hiking" to true).mapIndexed { i, (name, group) ->
                 ChatSummary(Chat("$i@${if (group) "g.us" else "s.whatsapp.net"}", name, group, updated = 9L - i), null, null, null)
             })
-            fun row(name: String) = generateSequence(node(name)) { it.parent }.firstOrNull { it.isClickable }
+            fun row(name: String) = generateSequence(node(name)) { it.parent }.firstOrNull { it.isClickable || !it.isEnabled }
             open("forward_once", words(R.string.forward_one_group)) {
                 ChatPickerSheet(R.string.message_forward_title, listOf(chats), forwardLimit(listOf(card("m").copy(forwarded = 1))), {}) {}
             }
             row("Chess")!!.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             delay(700)
             shoot("forward_once_picked")
-            assertEquals(listOf(true, true, false), listOf("Ada", "Chess", "Hiking").map { row(it)?.isEnabled == true })
+            fun usable() = listOf("Ada", "Chess", "Hiking").map { name -> row(name)!!.let { it.refresh() && it.isEnabled } }
+            withTimeoutOrNull(5_000) { while (usable() != listOf(true, true, false)) delay(100) }
+            assertEquals(listOf(true, true, false), usable())
             open("forward_many", app.resources.getQuantityString(R.plurals.pick_limit, 1, 1)) {
                 ChatPickerSheet(R.string.message_forward_title, listOf(chats), forwardLimit(listOf(card("m").copy(forwarded = 5))), {}) {}
             }
@@ -205,6 +208,80 @@ class FeatureScreensTest {
             instrumentation.runOnMainSync { activity.finish() }
             scope.cancel()
             db.close()
+        }
+    }
+
+    @Test fun voiceNotesRecordingAndDeleting() = runBlocking {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("homeUi") == "true")
+        val dark = InstrumentationRegistry.getArguments().getString("dark") == "true"
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val state = AccountState(account, true, emptyList())
+        var screen by mutableStateOf<@Composable () -> Unit>({})
+        val activity = instrumentation.startActivitySync(Intent(app, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        suspend fun open(name: String, label: String, content: @Composable () -> Unit) {
+            instrumentation.runOnMainSync { screen = content }
+            await(if (dark) "${name}_dark" else name, label)
+        }
+        fun words(id: Int) = app.getString(id)
+        try {
+            instrumentation.runOnMainSync {
+                activity.setContent { WhatsYapTheme(if (dark) WhatsYapThemeMode.NOIR_GOLD else WhatsYapThemeMode.LIGHT) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) { key(screen) { screen() } }
+                } }
+            }
+            open("voice", "Evening wal") { VoiceSamples() }
+            open("record", words(R.string.voice_slide_cancel)) { RecordSamples() }
+            if (app.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                val media = noMedia(scope)
+                instrumentation.runOnMainSync { media.voice.start(held = true) }
+                val filling = scope.launch { while (true) { media.voice.levels += 9_000; delay(50) } }
+                open("record_held", words(R.string.voice_slide_cancel)) {
+                    Box(Modifier.fillMaxSize().safeDrawingPadding(), androidx.compose.ui.Alignment.BottomCenter) {
+                        ChatComposer(remember { androidx.compose.foundation.text.input.TextFieldState() }, state, Chat("1@s.whatsapp.net", "Ada"), null, null,
+                            media, active = true, saving = false, remember { androidx.compose.ui.focus.FocusRequester() }, {}, {}) {}
+                    }
+                }
+                filling.cancel()
+                instrumentation.runOnMainSync { media.voice.cancel() }
+            }
+            open("delete", words(R.string.message_delete_only_own)) {
+                DeleteMessageDialog(1, false, R.string.message_delete_only_own, {}, {}, {})
+            }
+        } finally {
+            instrumentation.runOnMainSync { activity.finish() }
+            scope.cancel()
+        }
+    }
+
+    @Composable
+    private fun VoiceSamples() {
+        val wave = ByteArray(64) { (18 + 80 * kotlin.math.abs(kotlin.math.sin(it * .55) * kotlin.math.cos(it * .13))).toInt().toByte() }
+        val note = MediaSpec(MediaKind.Voice, "audio/ogg; codecs=opus", "voice.ogg", 24_000, 23, preview = android.util.Base64.encodeToString(wave, android.util.Base64.NO_WRAP))
+        val song = MediaSpec(MediaKind.Audio, "audio/mpeg", "Evening walk, second take.mp3", 2_400_000, 184)
+        @Composable
+        fun sample(id: String, mine: Boolean, group: Boolean, spec: MediaSpec, playback: Playback?, state: DownloadState = DownloadState.Ready) =
+            Bubble(account.id, card(id).copy(author = if (mine) "You" else "42@lid", delivery = if (mine) Delivery.Read else Delivery.Incoming, media = spec, text = ""),
+                group, first = true, last = true, onRetry = null, onReply = {}, onQuote = {},
+                attachment = { VoiceTile(spec, state, false, playback, LocalWaColors.current.voiceColors(mine), {}, {}, {}) })
+        Column(Modifier.safeDrawingPadding().padding(8.dp), Arrangement.spacedBy(8.dp)) {
+            sample("v1", mine = false, group = false, note, null)
+            sample("v2", mine = false, group = true, note, Playback("v2", true, 9_000, 23_000, 1.5f))
+            sample("v3", mine = true, group = false, note, Playback("v3", false, 15_000, 23_000, 1f))
+            sample("v4", mine = true, group = true, note, null, DownloadState.Downloading(40))
+            sample("v5", mine = false, group = false, song, Playback("v5", true, 70_000, 184_000, 1f))
+        }
+    }
+
+    @Composable
+    private fun RecordSamples() {
+        Column(Modifier.safeDrawingPadding().padding(8.dp), Arrangement.spacedBy(8.dp)) {
+            val wave = List(64) { 18 + 80 * kotlin.math.abs(kotlin.math.sin(it * .55) * kotlin.math.cos(it * .13)) }
+            val levels = List(64) { (32767 * wave[it] * wave[it] / 10_000).toInt() }
+            RecordingBar(VoiceRecorder.Mode.Held, 7, levels, remember { HoldDrag() }, {}, {})
+            RecordingBar(VoiceRecorder.Mode.Held, 7, levels, remember { HoldDrag().apply { cancel = .7f } }, {}, {})
+            RecordingBar(VoiceRecorder.Mode.Locked, 72, levels, remember { HoldDrag() }, {}, {})
+            RecordingBar(VoiceRecorder.Mode.Paused, 4, levels.take(20), remember { HoldDrag() }, {}, {})
         }
     }
 

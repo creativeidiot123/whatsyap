@@ -16,6 +16,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -185,6 +186,7 @@ internal fun SettingsList(
                 subtitle = stringResource(R.string.settings_version, appVersionName(context)),
                 onClick = { showAboutDialog = true },
             )
+            TelegramButton(Modifier.padding(top = 14.dp).fillMaxWidth())
     }
 
     if (showThemeDialog) {
@@ -261,6 +263,25 @@ internal fun SettingsList(
     }
 }
 
+private const val TELEGRAM_GROUP = "https://t.me/+Wu6uhWnoOWxlOTQ1"
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TelegramButton(modifier: Modifier) {
+    val context = LocalContext.current
+    val height = ButtonDefaults.MediumContainerHeight
+    FilledTonalButton(
+        onClick = { openLink(context, TELEGRAM_GROUP) },
+        shapes = ButtonDefaults.shapesFor(height),
+        modifier = modifier.heightIn(min = height),
+        contentPadding = ButtonDefaults.contentPaddingFor(height),
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.Send, null, Modifier.size(ButtonDefaults.iconSizeFor(height)))
+        Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
+        Text(stringResource(R.string.settings_telegram), style = ButtonDefaults.textStyleFor(height))
+    }
+}
+
 @Composable
 internal fun SettingsHeader(title: Int, back: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -316,7 +337,7 @@ private fun launchOfficialApp(context: Context, app: WhatsAppApp) {
     try { context.startActivity(launch) } catch (_: Exception) { }
 }
 
-private fun appVersionName(context: Context): String = try {
+internal fun appVersionName(context: Context): String = try {
     @Suppress("DEPRECATION")
     context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty().ifBlank { "1.0.0" }
 } catch (_: Exception) {

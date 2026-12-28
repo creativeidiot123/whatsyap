@@ -2,7 +2,8 @@ package com.ankit.whatsyap
 
 import androidx.room.*
 
-data class Account(val id: String, val label: String, val color: Int? = null)
+// [first] is set on the first linked account, which has no color until someone picks one.
+data class Account(val id: String, val label: String, val color: Int? = null, val first: Boolean = false)
 
 // Each database belongs to one account. A null color uses its default, zero hides the accent.
 @Entity

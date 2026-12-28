@@ -9,8 +9,10 @@ import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -44,7 +46,7 @@ internal fun MediaTile(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val files = remember(account) { MediaFiles(context.applicationContext, account) }
     val state by remember(files, message.chatId, message.id, spec) { files.observe(message) }
-        .collectAsStateWithLifecycle(DownloadState.Missing)
+        .collectAsStateWithLifecycle(remember(files, message.chatId, message.id) { files.last(message) })
     var busy by remember { mutableStateOf<Job?>(null) }
     var error by remember { mutableStateOf(false) }
 
@@ -84,7 +86,8 @@ internal fun MediaTile(
             .collectAsStateWithLifecycle(null)
         // Told once per listen, and only after a sound was really started.
         var played by androidx.compose.runtime.saveable.rememberSaveable(account, message.id) { mutableStateOf(false) }
-        VoiceTile(spec, state, error, playback, onCancel = { files.cancel(message); busy?.cancel() }, onLongPress = onLongPress,
+        val colors = LocalWaColors.current.voiceColors(message.mine)
+        VoiceTile(spec, state, error, playback, colors, onCancel = { files.cancel(message); busy?.cancel() }, onLongPress = onLongPress,
             onPlay = {
                 load { source, owner ->
                     if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@load
@@ -96,7 +99,7 @@ internal fun MediaTile(
                     }
                 }
             }) {
-            if (spec.kind == MediaKind.Voice && android.os.Build.VERSION.SDK_INT >= 33) Transcript(spec, state == DownloadState.Ready) {
+            if (spec.kind == MediaKind.Voice && android.os.Build.VERSION.SDK_INT >= 33) Transcript(spec, state == DownloadState.Ready, colors) {
                 val owner = requireNotNull(writer())
                 val source = files.request(owner, message)
                 MediaCache.hold(source)
@@ -141,10 +144,16 @@ internal fun MediaTile(
     if (error && cell == null) MediaFetchError(spec.kind)
 }
 
-/** No wider than a picture or sticker above it, so the space around that stays even. */
+/** No wider than a picture or sticker above it, so the space around that stays even. A sticker has no bubble behind the words. */
 @Composable
 internal fun MediaFetchError(kind: MediaKind) = Text(stringResource(R.string.media_fetch_error),
-    if (kind.visual || kind == MediaKind.Sticker) Modifier.widthIn(max = kind.tileWidth).padding(start = 8.dp, top = 4.dp, end = 8.dp) else Modifier,
+    when {
+        kind == MediaKind.Sticker -> Modifier.padding(top = 4.dp).widthIn(max = kind.tileWidth)
+            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(WhatsYapRadius.Medium)).padding(horizontal = 8.dp, vertical = 4.dp)
+        kind.visual -> Modifier.widthIn(max = kind.tileWidth).padding(start = 8.dp, top = 4.dp, end = 8.dp)
+        else -> Modifier
+    },
+    color = if (kind == MediaKind.Sticker) MaterialTheme.colorScheme.onSurface else androidx.compose.ui.graphics.Color.Unspecified,
     style = MaterialTheme.typography.bodySmall)
 
 @Composable
@@ -196,8 +205,12 @@ internal fun MediaPreview(file: File, spec: MediaSpec) {
             val context = LocalContext.current
             val playback by VoicePlayback.state.collectAsStateWithLifecycle()
             DisposableEffect(file) { onDispose { if (VoicePlayback.state.value?.key == file.path) VoicePlayback.stop() } }
-            VoiceTile(spec, DownloadState.Ready, false, playback?.takeIf { it.key == file.path },
-                onPlay = { VoicePlayback.toggle(context, file.path, spec.seconds, file) { failed = true } }, {}, {})
+            val scheme = MaterialTheme.colorScheme
+            Box(Modifier.background(scheme.surfaceContainerHigh, RoundedCornerShape(WhatsYapRadius.XXLarge)).padding(12.dp)) {
+                VoiceTile(spec, DownloadState.Ready, false, playback?.takeIf { it.key == file.path },
+                    VoiceColors(scheme.primary, scheme.onPrimary, scheme.onSurface, scheme.onSurfaceVariant),
+                    onPlay = { VoicePlayback.toggle(context, file.path, spec.seconds, file) { failed = true } }, {}, {})
+            }
         }
         MediaKind.Document -> Text(spec.mime.ifBlank { "application/octet-stream" }, maxLines = 2)
     }
