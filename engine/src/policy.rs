@@ -5,7 +5,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use whatsapp_rust::ConnectAdmission;
 use whatsapp_rust::pair_code::PairCodeRejection;
-use whatsapp_rust::types::events::{ConnectFailure, ConnectFailureReason, Event, EventHandler};
+use whatsapp_rust::types::events::{
+    ConnectFailure, ConnectFailureReason, DecryptFailMode, Event, EventHandler,
+};
 use whatsapp_rust::wacore::types::message::MessageSource;
 use whatsapp_rust::wacore::types::presence::{ChatActivity, PresenceStatus};
 use whatsapp_rust::wacore_binary::JidExt;
@@ -269,6 +271,14 @@ impl EventHandler for Events {
                     _ => 24,
                 };
                 policy.sink.state(code, 0, &typing_payload(&p.source));
+            }
+            // Whether there was nothing to open at all. Who posted it stays here.
+            Event::UndecryptableMessage(lost)
+                if (lost.info.is_status_stanza || lost.info.source.chat.is_status_broadcast())
+                    && !lost.info.source.is_from_me
+                    && lost.decrypt_fail_mode != DecryptFailMode::Hide =>
+            {
+                policy.sink.state(27, i64::from(lost.is_unavailable), "");
             }
             Event::Connected(_) => policy.sink.state(3, 0, ""),
             // Pairing normally hands off to a new connection. Only a terminal

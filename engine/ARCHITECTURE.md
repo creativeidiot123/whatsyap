@@ -29,6 +29,8 @@ Big endian. A `u32` version and a `u32` count, then for each record: kind `u8`, 
 - A batch is acknowledged only after Kotlin has committed it.
 - Kotlin refuses a batch with a blank ID or an impossible timer. Drop or clamp such values here (`blank`, `records::timer`), because senders choose them.
 - One history message that can't be encoded becomes a notice. It never fails the chunk.
+- History keeps the updates that are up at linking apart from chats, in `status_v3_messages`. Kotlin drops the ones older than a day.
+- A contact's update that can't be opened at first is reported with state 27, which Kotlin logs without saying whose it was. The library usually asks for it again, so it may still arrive.
 - A live delete or edit always names its sender. Only a delete read from history leaves it empty.
 - An update goes only to the people the phone's privacy setting allows. If that setting has not arrived, `summary` says `unknown` and the app tells the user before posting.
 - Channels have no unencrypted upload upstream, so own channels take text only.

@@ -21,6 +21,8 @@ const NOTICE: u8 = 2;
 const MINE: u8 = 2;
 /// On a revoke: the server vouched for a group admin.
 const ADMIN: u8 = 4;
+/// On an update from history: it was already watched on the phone.
+pub(super) const SEEN: u8 = 4;
 /// Bits 3 to 7 of a message hold how often it was forwarded.
 const FORWARD_SHIFT: u8 = 3;
 

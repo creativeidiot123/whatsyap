@@ -109,4 +109,50 @@ class StatusTest {
         val allSeen = statusThreads(states()).single { it.author == "Grace Hopper" }
         assertEquals("s1", allSeen.previewStatus()?.id)
     }
+
+    /** What the engine writes for an update, see engine/ARCHITECTURE.md. */
+    private fun record(id: String, time: Long, flags: Int = 0): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        java.io.DataOutputStream(out).apply {
+            write(byteArrayOf(18, flags.toByte()))
+            writeLong(time)
+            writeLong(0)
+            for (field in listOf("status@broadcast", "", id, "7@lid", "Hi")) {
+                writeInt(field.length)
+                writeBytes(field)
+            }
+        }
+        return out.toByteArray()
+    }
+
+    @Test
+    fun updatesFromHistoryShowOnlyWhileTheyAreUp() = runBlocking {
+        val store = store(previewAccounts.first())
+        val callbacks = WebCallbacks(store).apply { update(1, 0, ""); update(3, 0, "") }
+        val time = SystemClock.now()
+        val rows = record("today", time - 3_600_000) + record("watched", time - 1_800_000, flags = 4) +
+            record("ours", time - 900_000, flags = 6) + record("yesterday", time - STATUS_LIFETIME - 1)
+        val batch = java.nio.ByteBuffer.allocate(8 + rows.size).putInt(2).putInt(4).put(rows).array()
+        assertTrue(callbacks.commit(batch))
+        // The phone can send the same part of the history twice.
+        assertTrue(callbacks.commit(batch))
+        val shown = store.statuses().first()
+        assertEquals(listOf("today" to false, "watched" to true),
+            shown.filter { it.author == "7@lid" }.map { it.id to it.seen })
+        assertTrue(shown.single { it.id == "ours" }.mine)
+        assertFalse(shown.any { it.id == "yesterday" })
+        val group = java.nio.ByteBuffer.wrap(batch.copyOf()).put(9, 1).array()
+        assertNull("An update never comes from a group", decodeBatch(group))
+    }
+
+    @Test
+    fun anUpdateThatCannotBeOpenedIsLoggedAndChangesNothing() = runBlocking {
+        val callbacks = WebCallbacks(store(previewAccounts.first())).apply { update(1, 0, ""); update(3, 0, "") }
+        org.robolectric.shadows.ShadowLog.clear()
+        callbacks.update(27, 0, "")
+        callbacks.update(27, 1, "")
+        assertEquals(listOf("A status could not be opened yet", "A status came without its content"),
+            org.robolectric.shadows.ShadowLog.getLogsForTag("WhatsYap").map { it.msg })
+        assertEquals(WebState.Online, callbacks.state.value)
+    }
 }
