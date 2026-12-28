@@ -202,7 +202,7 @@ private fun ChatIdentity(title: String, subtitle: String, centered: Boolean) {
 
 @Composable
 internal fun ChatSearch(
-    query: TextFieldState, search: suspend (String) -> List<Message>,
+    query: TextFieldState, contacts: ContactBook, search: suspend (String) -> List<Message>,
     jump: (String?) -> Unit, open: Boolean = true, close: () -> Unit,
 ) {
     val term = query.text.toString().trim()
@@ -222,6 +222,8 @@ internal fun ChatSearch(
     LaunchedEffect(current?.id) { jump(current?.id) }
     BackHandler(open, onBack = close) // Not while it closes, or it would take the Back that leaves the chat.
     val colors = LocalWaColors.current
+    val words = androidx.compose.ui.platform.LocalResources.current
+    val preview = remember(current, contacts, words) { current?.let { words.messageWords(it, contacts).plainStyle(contacts) } }
     Column(Modifier.background(colors.elevatedBar).padding(horizontal = 12.dp, vertical = 6.dp)) {
         OutlinedTextField(state = query, lineLimits = TextFieldLineLimits.SingleLine,
             placeholder = { Text(stringResource(R.string.search_messages)) },
@@ -242,7 +244,7 @@ internal fun ChatSearch(
         // Always one line, or the messages would move with every letter.
         Text(when {
             found == null -> ""
-            current != null -> "${index + 1} / ${matches.size} · “${current.text}”"
+            current != null -> "${index + 1} / ${matches.size} · “$preview”"
             else -> stringResource(R.string.ui_chat_no_matches_found)
         }, Modifier.padding(top = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis,
             fontSize = WhatsYapTextSize.Label, color = if (current == null) colors.textSecondary else colors.brightGreen)

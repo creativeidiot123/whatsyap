@@ -127,14 +127,16 @@ class InboxModel(app: Application) : AndroidViewModel(app) {
     }
 
     internal suspend fun searchChat(key: ThreadKey, term: String): List<Message> =
-        writer(key.accountId)?.store?.search(key.chatId, term, 200).orEmpty()
+        writer(key.accountId)?.store?.searchWithPeople(key.chatId, term, contacts(key.accountId), 200).orEmpty()
+
+    private fun contacts(accountId: String) = accounts.value.firstOrNull { it.account.id == accountId }?.contacts ?: ContactBook.Empty
 
     /** Messages in every visible account. Locked chats are left out by the query itself. */
     internal suspend fun searchAll(selected: String?, term: String): List<MessageHit> {
         if (term.trim().length < 2) return emptyList()
         return inbox(accounts.value, selected).groupBy { it.account.id }.flatMap { (id, rows) ->
             val chats = rows.associateBy { it.chat.id }
-            writer(id)?.store?.search(null, term, 50).orEmpty().mapNotNull { hit ->
+            writer(id)?.store?.searchWithPeople(null, term, contacts(id), 50).orEmpty().mapNotNull { hit ->
                 chats[hit.chatId]?.let { MessageHit(it, hit) }
             }
         }.sortedByDescending { it.message.time }.take(50)

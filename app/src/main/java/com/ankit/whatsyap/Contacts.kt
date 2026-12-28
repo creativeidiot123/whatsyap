@@ -69,6 +69,10 @@ class ContactBook(val all: List<Contact> = emptyList()) {
         return nickname(author, contact) ?: formatPersonFallback(author, contact)
     }
 
+    /** The number to show next to the name of someone who isn't saved. Null when it isn't known or already is the name. */
+    fun unsavedPhone(author: String): String? = displayPhone(author)
+        ?.takeIf { find(author)?.savedName.isNullOrBlank() && displaySender(author).filter(Char::isDigit) != it.drop(1) }
+
     // WhatsApp's stand-in for a number, "+49∙∙∙12", is only for someone whose number is unknown.
     private fun nickname(jid: String, contact: Contact?): String? = contact?.pushName
         ?.takeIf { it.isNotBlank() && ('\u2219' !in it || displayPhone(jid) == null) }?.let { "~$it" }
